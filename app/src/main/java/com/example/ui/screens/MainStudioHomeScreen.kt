@@ -1092,7 +1092,7 @@ private fun SafeDrawableImage(
     resId: Int,
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.FillBounds
+    contentScale: ContentScale = ContentScale.Fit
 ) {
     if (resId != 0) {
         Image(
@@ -1206,7 +1206,7 @@ private fun EnhancerPreviewGraphic() {
     SafeDrawableImage(
         resId = R.drawable.ic_card_01,
         contentDescription = "AI Photo Enhancer Before After Preview",
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize()
     )
 }
@@ -1216,7 +1216,7 @@ private fun BackgroundRemoverPreviewGraphic() {
     SafeDrawableImage(
         resId = R.drawable.ic_card_02,
         contentDescription = "Background Remover Before After Preview",
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize()
     )
 }
@@ -1226,7 +1226,7 @@ private fun PassportPhotoPreviewGraphic() {
     SafeDrawableImage(
         resId = R.drawable.ic_card_03,
         contentDescription = "8 Passport Photo Grid Preview",
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize()
     )
 }
@@ -1243,7 +1243,7 @@ private fun PassportVectorThumbnail() {
         SafeDrawableImage(
             resId = R.drawable.ic_card_03,
             contentDescription = "Passport Photo Tile",
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
         )
     }
@@ -1254,7 +1254,7 @@ private fun ImageToPdfPreviewGraphic() {
     SafeDrawableImage(
         resId = R.drawable.ic_card_04,
         contentDescription = "Image To PDF Preview",
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize()
     )
 }
@@ -1264,7 +1264,7 @@ private fun ImageCompressorPreviewGraphic() {
     SafeDrawableImage(
         resId = R.drawable.ic_card_05,
         contentDescription = "Image MB Compressor Preview",
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize()
     )
 }
@@ -1274,7 +1274,7 @@ private fun SmartCalculatorPreviewGraphic() {
     SafeDrawableImage(
         resId = R.drawable.ic_card_08,
         contentDescription = "Smart Calculator Preview",
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize()
     )
 }
@@ -1284,7 +1284,7 @@ private fun StudentCornerPreviewGraphic() {
     SafeDrawableImage(
         resId = R.drawable.ic_card_07,
         contentDescription = "Student Corner Preview",
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize()
     )
 }
@@ -1294,7 +1294,7 @@ private fun OnlinePrintingPreviewGraphic() {
     SafeDrawableImage(
         resId = R.drawable.ic_card_06,
         contentDescription = "Online Printing Preview",
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize()
     )
 }
@@ -1304,7 +1304,7 @@ private fun LogoMakerPreviewGraphic() {
     SafeDrawableImage(
         resId = R.drawable.ic_card_09,
         contentDescription = "Logo Maker Preview",
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize()
     )
 }
@@ -1314,7 +1314,7 @@ private fun MoreToolsPreviewGraphic() {
     SafeDrawableImage(
         resId = R.drawable.ic_card_10,
         contentDescription = "More Tools Preview",
-        contentScale = ContentScale.Crop,
+        contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize()
     )
 }
