@@ -568,11 +568,11 @@ private fun StudioTopAppBar(
             modifier = Modifier.weight(1f, fill = false)
         ) {
             Image(
-                painter = painterResource(id = R.drawable.ic_app_icon_smart_corner),
+                painter = painterResource(id = R.drawable.ic_app_logo),
                 contentDescription = "App Icon",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(36.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .border(1.dp, Color(0xFF38BDF8), RoundedCornerShape(8.dp))
             )
@@ -752,7 +752,7 @@ private fun StudioNavigationDrawerContent(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.ic_app_icon_smart_corner),
+                                painter = painterResource(id = R.drawable.ic_app_logo),
                                 contentDescription = "App Icon",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
