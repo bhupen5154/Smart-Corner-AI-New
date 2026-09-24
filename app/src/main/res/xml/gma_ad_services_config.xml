@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ad-services-config>
+    <!-- Disable Topics, Protected Audience, and Attribution Measurement in sandbox/emulators where adservices is not present -->
+    <topics enabled="false" />
+    <protected-audience enabled="false" />
+    <attribution enabled="false" />
+</ad-services-config>

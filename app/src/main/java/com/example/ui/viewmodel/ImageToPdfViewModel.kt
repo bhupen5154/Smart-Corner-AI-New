@@ -38,7 +38,7 @@ data class SelectedPdfImage(
     val uri: Uri,
     val rawBitmap: Bitmap,
     val processedBitmap: Bitmap,
-    val filter: ImageFilterType = ImageFilterType.DOCS,
+    val filter: ImageFilterType = ImageFilterType.ENHANCE,
     val brightness: Float = 0f,
     val contrast: Float = 1.0f,
     val details: Float = 0f
@@ -55,7 +55,7 @@ class ImageToPdfViewModel : ViewModel() {
     private val _adjustScope = MutableStateFlow(AdjustScope.ALL)
     val adjustScope: StateFlow<AdjustScope> = _adjustScope.asStateFlow()
 
-    private val _selectedFilter = MutableStateFlow(ImageFilterType.DOCS)
+    private val _selectedFilter = MutableStateFlow(ImageFilterType.ENHANCE)
     val selectedFilter: StateFlow<ImageFilterType> = _selectedFilter.asStateFlow()
 
     private val _brightness = MutableStateFlow(0f) // -50f to +50f
@@ -76,7 +76,7 @@ class ImageToPdfViewModel : ViewModel() {
     private val _margin = MutableStateFlow(PdfMargin.MEDIUM)
     val margin: StateFlow<PdfMargin> = _margin.asStateFlow()
 
-    private val _quality = MutableStateFlow(PdfQuality.LOW)
+    private val _quality = MutableStateFlow(PdfQuality.HIGH)
     val quality: StateFlow<PdfQuality> = _quality.asStateFlow()
 
     private val _filename = MutableStateFlow(generateDefaultFilename())
@@ -486,14 +486,14 @@ class ImageToPdfViewModel : ViewModel() {
         _selectedImages.value = emptyList()
         _selectedPreviewIndex.value = 0
         _adjustScope.value = AdjustScope.ALL
-        _selectedFilter.value = ImageFilterType.DOCS
+        _selectedFilter.value = ImageFilterType.ENHANCE
         _brightness.value = 0f
         _contrast.value = 1.0f
         _details.value = 0f
         _orientation.value = PdfOrientation.AUTO
         _pageSize.value = PdfPageSize.A4
         _margin.value = PdfMargin.MEDIUM
-        _quality.value = PdfQuality.LOW
+        _quality.value = PdfQuality.HIGH
         _filename.value = generateDefaultFilename()
         _isPasswordProtected.value = false
         _password.value = ""

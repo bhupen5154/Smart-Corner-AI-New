@@ -8,9 +8,9 @@ import android.graphics.Paint
 
 enum class ImageFilterType(val label: String, val badge: String? = null) {
     ORIGINAL("Original", null),
-    DOCS("Docs", "BEST"),
+    ENHANCE("Enhance", "BEST"),
+    DOCS("Docs", null),
     BW_ENHANCED("Docs2 B&W", null),
-    ENHANCE("Enhance", null),
     GRAYSCALE("Grayscale", null)
 }
 

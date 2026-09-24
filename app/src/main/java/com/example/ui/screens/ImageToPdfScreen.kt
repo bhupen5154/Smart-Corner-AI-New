@@ -132,7 +132,6 @@ import com.example.utils.PdfMargin
 import com.example.utils.PdfOrientation
 import com.example.utils.PdfPageSize
 import com.example.utils.PdfQuality
-import com.example.utils.RewardedAdManager
 import kotlinx.coroutines.flow.collectLatest
 
 private val DarkBg = Color(0xFF090D16)
@@ -147,12 +146,6 @@ fun ImageToPdfScreen(
     onSettingsClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val activity = context as? Activity
-
-    // Preload Rewarded Ad
-    LaunchedEffect(Unit) {
-        RewardedAdManager.loadAd(context)
-    }
 
     // Collect Toast Messages
     LaunchedEffect(Unit) {
@@ -370,14 +363,8 @@ fun ImageToPdfScreen(
             onConfirmPasswordChange = { viewModel.setConfirmPassword(it) },
             estimatedSize = viewModel.getEstimatedSizeMb(),
             onDismiss = { viewModel.hideSaveConfirmDialog() },
-            onWatchAdAndSave = {
-                if (activity != null) {
-                    RewardedAdManager.showAd(activity) {
-                        viewModel.validateAndSavePdf(context)
-                    }
-                } else {
-                    viewModel.validateAndSavePdf(context)
-                }
+            onSave = {
+                viewModel.validateAndSavePdf(context)
             }
         )
     }
@@ -1218,7 +1205,7 @@ private fun SaveConfirmationDialog(
     onConfirmPasswordChange: (String) -> Unit,
     estimatedSize: String,
     onDismiss: () -> Unit,
-    onWatchAdAndSave: () -> Unit
+    onSave: () -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -1402,7 +1389,7 @@ private fun SaveConfirmationDialog(
                     }
 
                     Button(
-                        onClick = onWatchAdAndSave,
+                        onClick = onSave,
                         modifier = Modifier.weight(1.5f),
                         colors = ButtonDefaults.buttonColors(containerColor = AccentOrange),
                         shape = RoundedCornerShape(8.dp)
@@ -1412,7 +1399,7 @@ private fun SaveConfirmationDialog(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(Icons.Default.Download, contentDescription = "Save", modifier = Modifier.size(14.dp))
-                            Text("Watch Ad & Save", fontSize = 11.sp)
+                            Text("Save", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
