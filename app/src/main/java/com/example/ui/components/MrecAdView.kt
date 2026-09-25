@@ -21,7 +21,7 @@ import com.google.android.gms.ads.AdView
 @Composable
 fun MrecAdView(
     modifier: Modifier = Modifier,
-    adUnitId: String = "ca-app-pub-3940256099942544/6300978111"
+    adUnitId: String = "ca-app-pub-7573834929363761/6164749369"
 ) {
     Box(
         modifier = modifier

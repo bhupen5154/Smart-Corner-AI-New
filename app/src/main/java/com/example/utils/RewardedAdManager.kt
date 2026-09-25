@@ -13,8 +13,8 @@ import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 object RewardedAdManager {
 
     private const val TAG = "RewardedAdManager"
-    // Google Test Rewarded Ad Unit ID
-    private const val TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
+    // Production Rewarded Ad Unit ID
+    private const val REWARDED_AD_UNIT_ID = "ca-app-pub-7573834929363761/2468066991"
 
     private var rewardedAd: RewardedAd? = null
     private var isLoading = false
@@ -26,7 +26,7 @@ object RewardedAdManager {
         val adRequest = AdRequest.Builder().build()
         RewardedAd.load(
             context,
-            TEST_REWARDED_AD_UNIT_ID,
+            REWARDED_AD_UNIT_ID,
             adRequest,
             object : RewardedAdLoadCallback() {
                 override fun onAdLoaded(ad: RewardedAd) {
