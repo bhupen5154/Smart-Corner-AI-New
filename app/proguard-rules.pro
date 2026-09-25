@@ -1,9 +1,6 @@
 # ProGuard and R8 Optimization Rules for Smart Corner AI
 
 # General optimizations
--optimizationpasses 5
--allowaccessmodification
--repackageclasses ''
 -dontusemixedcaseclassnames
 
 # Keep annotations and generic signatures required for Room & Moshi reflection
