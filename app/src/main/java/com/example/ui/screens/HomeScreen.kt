@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -60,6 +61,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +74,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,11 +84,13 @@ import com.example.data.db.EnhancementHistoryEntity
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientToolbar
 import com.example.ui.components.MrecAdView
+import com.example.ui.components.WatchAdConfirmationDialog
 import com.example.ui.theme.CyanAccent
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.MagentaAccent
 import com.example.ui.theme.PrimaryViolet
 import com.example.ui.viewmodel.EnhancerViewModel
+import com.example.utils.RewardedAdManager
 import coil.compose.AsyncImage
 import java.io.File
 import java.io.FileOutputStream
@@ -100,6 +105,7 @@ fun HomeScreen(
     onBackClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val activity = context as? Activity
     val selectedFile by viewModel.selectedFile.collectAsState()
     val isSamplePhoto by viewModel.isSamplePhoto.collectAsState()
     val detectedCategory by viewModel.detectedCategory.collectAsState()
@@ -111,6 +117,12 @@ fun HomeScreen(
     var cameraTempFile by remember { mutableStateOf<File?>(null) }
     var showCropDialog by remember { mutableStateOf(false) }
     var pendingCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var showEnhanceAdDialog by remember { mutableStateOf(false) }
+
+    // Preload Rewarded Test Ad on screen launch
+    LaunchedEffect(Unit) {
+        RewardedAdManager.loadAd(context)
+    }
 
     // Launcher for Gallery Picker
     val galleryLauncher = rememberLauncherForActivityResult(
@@ -305,11 +317,16 @@ fun HomeScreen(
                     .fillMaxWidth()
             ) {
                 Button(
-                    onClick = { viewModel.startEnhancement() },
+                    onClick = {
+                        if (selectedFile != null && selectedFile!!.exists()) {
+                            showEnhanceAdDialog = true
+                        }
+                    },
                     enabled = selectedFile != null && selectedFile!!.exists(),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp),
+                        .height(56.dp)
+                        .testTag("enhance_photo_now_button"),
                     shape = RoundedCornerShape(28.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color.Transparent,
@@ -374,6 +391,26 @@ fun HomeScreen(
                 viewModel.setSelectedFile(croppedFile, isSample = false)
                 showCropDialog = false
                 pendingCropBitmap = null
+            }
+        )
+    }
+
+    // Rewarded Test Ad Confirmation Popup to Enhance Image
+    if (showEnhanceAdDialog) {
+        WatchAdConfirmationDialog(
+            title = "Watch Ad to Enhance Image",
+            description = "AI Photo Enhancement will process in the background while you watch a short rewarded ad.",
+            confirmButtonText = "Watch Ad & Enhance",
+            icon = Icons.Filled.AutoAwesome,
+            onDismiss = { showEnhanceAdDialog = false },
+            onConfirm = {
+                showEnhanceAdDialog = false
+                // Start enhancement immediately in the background and navigate to processing screen
+                viewModel.startEnhancement()
+                // Simultaneously play the rewarded test ad
+                if (activity != null) {
+                    RewardedAdManager.showAd(activity)
+                }
             }
         )
     }

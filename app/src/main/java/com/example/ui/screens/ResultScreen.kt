@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,12 +32,18 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,10 +51,12 @@ import com.example.ui.components.BeforeAfterSlider
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientToolbar
 import com.example.ui.components.MrecAdView
+import com.example.ui.components.WatchAdConfirmationDialog
 import com.example.ui.theme.CyanAccent
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.PrimaryViolet
 import com.example.ui.viewmodel.EnhancerViewModel
+import com.example.utils.RewardedAdManager
 import java.io.File
 import java.util.Locale
 
@@ -56,7 +65,17 @@ fun ResultScreen(
     viewModel: EnhancerViewModel,
     onBackClick: () -> Unit
 ) {
+    val context = LocalContext.current
+    val activity = context as? Activity
     val resultState by viewModel.resultState.collectAsState()
+
+    var showSaveAdDialog by remember { mutableStateOf(false) }
+    var showShareAdDialog by remember { mutableStateOf(false) }
+
+    // Preload Rewarded Test Ad on Result screen launch
+    LaunchedEffect(Unit) {
+        RewardedAdManager.loadAd(context)
+    }
 
     val origFile = resultState.originalFile
     val enhFile = resultState.enhancedFile
@@ -177,10 +196,17 @@ fun ResultScreen(
                         ) {
                             // Save Button
                             Button(
-                                onClick = { viewModel.saveResultToGallery() },
+                                onClick = {
+                                    if (resultState.isSavedToGallery) {
+                                        viewModel.saveResultToGallery()
+                                    } else {
+                                        showSaveAdDialog = true
+                                    }
+                                },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(50.dp),
+                                    .height(50.dp)
+                                    .testTag("save_result_button"),
                                 shape = RoundedCornerShape(25.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (resultState.isSavedToGallery) Color(0xFF2E7D32) else PrimaryViolet
@@ -201,8 +227,10 @@ fun ResultScreen(
 
                             // Share Button
                             Button(
-                                onClick = { viewModel.shareResult() },
-                                modifier = Modifier.height(50.dp),
+                                onClick = { showShareAdDialog = true },
+                                modifier = Modifier
+                                    .height(50.dp)
+                                    .testTag("share_result_button"),
                                 shape = RoundedCornerShape(25.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = CyanAccent)
                             ) {
@@ -253,5 +281,47 @@ fun ResultScreen(
 
         // Persistent AdMob MREC Banner at bottom
         MrecAdView()
+    }
+
+    // Rewarded Ad Confirmation Popup to Save Image
+    if (showSaveAdDialog) {
+        WatchAdConfirmationDialog(
+            title = "Watch Ad to Save Image",
+            description = "Watch a short rewarded ad to save your enhanced high-definition photo directly to your gallery.",
+            confirmButtonText = "Watch Ad & Save",
+            icon = Icons.Filled.Download,
+            onDismiss = { showSaveAdDialog = false },
+            onConfirm = {
+                showSaveAdDialog = false
+                if (activity != null) {
+                    RewardedAdManager.showAd(activity) {
+                        viewModel.saveResultToGallery()
+                    }
+                } else {
+                    viewModel.saveResultToGallery()
+                }
+            }
+        )
+    }
+
+    // Rewarded Ad Confirmation Popup to Share Image
+    if (showShareAdDialog) {
+        WatchAdConfirmationDialog(
+            title = "Watch Ad to Share Image",
+            description = "Watch a short rewarded ad to share your crystal-clear enhanced photo with friends and family.",
+            confirmButtonText = "Watch Ad & Share",
+            icon = Icons.Filled.Share,
+            onDismiss = { showShareAdDialog = false },
+            onConfirm = {
+                showShareAdDialog = false
+                if (activity != null) {
+                    RewardedAdManager.showAd(activity) {
+                        viewModel.shareResult()
+                    }
+                } else {
+                    viewModel.shareResult()
+                }
+            }
+        )
     }
 }
