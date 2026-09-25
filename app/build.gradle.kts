@@ -17,8 +17,8 @@ android {
     applicationId = "com.bgs.smartcorner.ai"
     minSdk = 24
     targetSdk = 36
-    versionCode = 4
-    versionName = "4.0"
+    versionCode = 5
+    versionName = "5.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -164,7 +164,7 @@ dependencies {
   implementation(libs.mlkit.text.recognition)
   implementation(libs.mlkit.segmentation.selfie)
   // implementation(libs.mediapipe.tasks.vision)
-  implementation(libs.tensorflow.lite)
+  // implementation(libs.tensorflow.lite)
   implementation(libs.play.services.ads)
   implementation("androidx.print:print:1.0.0")
   testImplementation(libs.androidx.compose.ui.test.junit4)
