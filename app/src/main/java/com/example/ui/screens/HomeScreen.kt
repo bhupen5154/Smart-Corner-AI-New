@@ -131,7 +131,7 @@ fun HomeScreen(
         uri?.let {
             val file = copyUriToFile(context, it)
             if (file != null) {
-                val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+                val bitmap = com.example.utils.BitmapUtils.decodeSampledBitmapFromFile(file.absolutePath, 2048, 2048)
                 if (bitmap != null) {
                     pendingCropBitmap = bitmap
                     showCropDialog = true
@@ -147,7 +147,7 @@ fun HomeScreen(
         contract = ActivityResultContracts.TakePicture()
     ) { success: Boolean ->
         if (success && cameraTempFile != null) {
-            val bitmap = BitmapFactory.decodeFile(cameraTempFile!!.absolutePath)
+            val bitmap = com.example.utils.BitmapUtils.decodeSampledBitmapFromFile(cameraTempFile!!.absolutePath, 2048, 2048)
             if (bitmap != null) {
                 pendingCropBitmap = bitmap
                 showCropDialog = true
@@ -256,9 +256,11 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable {
-                        val sampleBitmap = BitmapFactory.decodeResource(
+                        val sampleBitmap = com.example.utils.BitmapUtils.decodeSampledBitmapFromResource(
                             context.resources,
-                            com.example.R.drawable.ic_card_01
+                            com.example.R.drawable.ic_card_01,
+                            1024,
+                            1024
                         )
                         if (sampleBitmap != null) {
                             pendingCropBitmap = sampleBitmap
@@ -299,7 +301,7 @@ fun HomeScreen(
                     isAnalyzing = isAnalyzing,
                     onCropClick = {
                         if (file.exists()) {
-                            val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+                            val bitmap = com.example.utils.BitmapUtils.decodeSampledBitmapFromFile(file.absolutePath, 2048, 2048)
                             if (bitmap != null) {
                                 pendingCropBitmap = bitmap
                                 showCropDialog = true

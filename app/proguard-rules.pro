@@ -18,16 +18,24 @@
 
 # ML Kit (Face Detection, Text Recognition, Selfie Segmentation)
 -keep class com.google.mlkit.** { *; }
--keep class com.google.android.gms.** { *; }
 -dontwarn com.google.mlkit.**
+
+# Google Play Services & AdMob
+-keep class com.google.android.gms.ads.** { *; }
+-keep class com.google.ads.** { *; }
+-dontwarn com.google.android.gms.**
 
 # Retrofit, OkHttp, Moshi
 -dontwarn okhttp3.**
 -dontwarn retrofit2.**
+-dontwarn com.squareup.moshi.**
 -keepclassmembers class * {
     @com.squareup.moshi.* <fields>;
     @com.squareup.moshi.* <methods>;
 }
+-keep class * extends com.squareup.moshi.JsonAdapter { *; }
+-keepclassmembers class com.example.data.api.** { *; }
+-keepclassmembers class com.example.data.model.** { *; }
 
 # Room Database
 -keep class * extends androidx.room.RoomDatabase
@@ -36,17 +44,7 @@
     <init>();
 }
 -keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao interface * { *; }
 
-# Keep serializable data classes
--keepclassmembers class com.example.data.models.** { *; }
-
-# TensorFlow Lite
--keep class org.tensorflow.lite.** { *; }
--dontwarn org.tensorflow.lite.**
-
-# Jetpack Compose & Navigation
+# Jetpack Compose & ViewModel
 -dontwarn androidx.compose.**
--keep class androidx.compose.** { *; }
--keep class com.example.ui.** { *; }
-
-

@@ -36,7 +36,7 @@ class DemoEnhancerService(private val context: Context) : ImageEnhancerService {
             progressCallback?.invoke(0.85f, "Enhancing color contrast and skin textures...")
             delay(400)
 
-            val originalBitmap = BitmapFactory.decodeFile(imageFile.absolutePath)
+            val originalBitmap = com.example.utils.BitmapUtils.decodeSampledBitmapFromFile(imageFile.absolutePath, 2048, 2048)
                 ?: return@withContext Result.failure(Exception("Could not decode image file"))
 
             // Process image with local enhancement filter (increase contrast, saturation & sharpness)

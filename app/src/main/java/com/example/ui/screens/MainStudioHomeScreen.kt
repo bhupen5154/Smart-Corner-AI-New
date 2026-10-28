@@ -1082,7 +1082,7 @@ private fun rememberSafeImageBitmap(resId: Int): ImageBitmap? {
     val context = LocalContext.current
     return remember(resId) {
         runCatching {
-            BitmapFactory.decodeResource(context.resources, resId)?.asImageBitmap()
+            com.example.utils.BitmapUtils.decodeSampledBitmapFromResource(context.resources, resId, 512, 512)?.asImageBitmap()
         }.getOrNull()
     }
 }

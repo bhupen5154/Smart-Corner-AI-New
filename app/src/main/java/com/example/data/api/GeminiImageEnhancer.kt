@@ -1,10 +1,10 @@
 package com.example.data.api
 
-import android.graphics.BitmapFactory
 import android.util.Base64
 import android.util.Log
 import com.example.BuildConfig
 import com.example.data.analyzer.ImageCategory
+import com.example.utils.BitmapUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -16,31 +16,46 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-class GeminiImageEnhancer {
+class GeminiImageEnhancer : ImageEnhancerService {
+
+    override val providerName: String = "Google Gemini AI Upscaler"
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(60, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .writeTimeout(90, TimeUnit.SECONDS)
         .build()
+
+    override suspend fun enhanceImage(
+        imageFile: File,
+        apiKey: String,
+        fidelity: Float,
+        progressCallback: ((Float, String) -> Unit)?
+    ): Result<EnhancedImageResult> = enhanceWithCategory(
+        imageFile = imageFile,
+        apiKey = apiKey,
+        fidelity = fidelity,
+        preDetectedCategory = null,
+        progressCallback = progressCallback
+    )
 
     suspend fun enhanceWithCategory(
         imageFile: File,
         apiKey: String,
-        fidelity: Float,
-        preDetectedCategory: ImageCategory?,
-        progressCallback: ((Float, String) -> Unit)?
+        fidelity: Float = 0.1f,
+        preDetectedCategory: ImageCategory? = null,
+        progressCallback: ((Float, String) -> Unit)? = null
     ): Result<EnhancedImageResult> = withContext(Dispatchers.IO) {
-        val geminiKey = if (apiKey.isNotBlank() && !apiKey.contains("hf_")) apiKey else BuildConfig.GEMINI_API_KEY
-        if (geminiKey.isBlank() || geminiKey == "MY_GEMINI_API_KEY") {
-            Log.w("GeminiImageEnhancer", "Gemini API key is missing or default placeholder")
+        val geminiKey = if (apiKey.isNotBlank() && !apiKey.contains("hf_") && !apiKey.startsWith("r8_")) apiKey else BuildConfig.GEMINI_API_KEY
+        if (geminiKey.isBlank() || geminiKey == "MY_GEMINI_API_KEY" || geminiKey == "GEMINI_API_KEY_DEFAULT") {
+            Log.w("GeminiImageEnhancer", "Gemini API key is not configured")
             return@withContext Result.failure(Exception("Gemini API key not configured"))
         }
 
         val prompt = when (preDetectedCategory) {
-            ImageCategory.FACE -> "Unblur, restore face features, clarify eyes, skin texture, sharpen facial details, crystal clear photorealistic 8k quality."
-            ImageCategory.DOCUMENT -> "Unblur, sharpen all text, remove shadows, optimize contrast and readability, crystal clear document scan."
-            else -> "Unblur, enhance photo details, remove noise, sharpen edges, crystal clear photorealistic HD quality."
+            ImageCategory.FACE -> "Upscale and unblur, restore facial features, clarify eyes, skin texture, sharpen fine details, photorealistic crystal clear 4k HD resolution."
+            ImageCategory.DOCUMENT -> "Upscale and sharpen text, remove shadows and noise, optimize contrast and readability, crisp document scan resolution."
+            else -> "Upscale, super-resolve and enhance details, remove compression artifacts, sharpen edges, crystal clear photorealistic 4k HD quality."
         }
 
         val mimeType = when (imageFile.extension.lowercase()) {
@@ -52,16 +67,17 @@ class GeminiImageEnhancer {
         val imageBytes = imageFile.readBytes()
         val base64Image = Base64.encodeToString(imageBytes, Base64.NO_WRAP)
 
-        // Try Gemini image generation models
+        // Gemini models supporting multimodal image output/generation
         val modelsToTry = listOf(
             "gemini-2.5-flash-image",
-            "gemini-3.1-flash-image-preview"
+            "gemini-3.1-flash-image-preview",
+            "imagen-3.0-generate-002"
         )
 
         for (model in modelsToTry) {
             try {
-                progressCallback?.invoke(0.12f, "Processing image with Gemini AI ($model)...")
-                Log.i("GeminiImageEnhancer", "Attempting Gemini API image enhancement using model: $model")
+                progressCallback?.invoke(0.20f, "Gemini AI ($model): Upscaling & enhancing resolution...")
+                Log.i("GeminiImageEnhancer", "Attempting Gemini API image upscaling using model: $model")
 
                 val partsArray = JSONArray().apply {
                     put(JSONObject().apply { put("text", prompt) })
@@ -84,7 +100,7 @@ class GeminiImageEnhancer {
                     })
                     put("imageConfig", JSONObject().apply {
                         put("aspectRatio", "1:1")
-                        put("imageSize", "1K")
+                        put("imageSize", "2K")
                     })
                 }
 
@@ -118,16 +134,17 @@ class GeminiImageEnhancer {
                                     val b64Data = inlineData.optString("data", "")
                                     if (b64Data.isNotBlank()) {
                                         val decodedBytes = Base64.decode(b64Data, Base64.DEFAULT)
-                                        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                                        BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size, options)
+                                        val decodedBm = BitmapUtils.decodeSampledBitmapFromByteArray(decodedBytes, 0, decodedBytes.size, 3072, 3072)
+                                        val w = decodedBm?.width ?: 2048
+                                        val h = decodedBm?.height ?: 2048
 
-                                        Log.i("GeminiImageEnhancer", "Gemini AI returned enhanced image: ${options.outWidth}x${options.outHeight}")
+                                        Log.i("GeminiImageEnhancer", "Gemini AI returned upscaled image: ${w}x$h")
                                         return@withContext Result.success(
                                             EnhancedImageResult(
                                                 bytes = decodedBytes,
-                                                width = if (options.outWidth > 0) options.outWidth else 1024,
-                                                height = if (options.outHeight > 0) options.outHeight else 1024,
-                                                provider = "Gemini AI ($model)"
+                                                width = w,
+                                                height = h,
+                                                provider = "Gemini AI Upscaler ($model)"
                                             )
                                         )
                                     }

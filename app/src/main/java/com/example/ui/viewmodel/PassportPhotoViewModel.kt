@@ -267,12 +267,7 @@ class PassportPhotoViewModel : ViewModel() {
             )
 
             val loadedBitmap = withContext(Dispatchers.IO) {
-                try {
-                    val inputStream = context.contentResolver.openInputStream(uri)
-                    BitmapFactory.decodeStream(inputStream)
-                } catch (e: Exception) {
-                    null
-                }
+                com.example.utils.BitmapUtils.decodeSampledBitmapFromUri(context, uri, 2048, 2048)
             }
 
             if (loadedBitmap == null) {

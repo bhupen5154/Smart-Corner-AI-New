@@ -6,10 +6,9 @@ import com.example.data.analyzer.ImageCategory
 import com.example.data.api.DemoEnhancerService
 import com.example.data.api.EnhancedImageResult
 import com.example.data.api.GeminiImageEnhancer
-import com.example.data.api.HuggingFaceImageEnhancer
 import com.example.data.api.ImageEnhancerService
+import com.example.data.api.OfflineSuperResolutionEngine
 import com.example.data.api.ReplicateImageEnhancer
-import com.example.data.api.SegmindImageEnhancer
 import com.example.data.db.AppDatabase
 import com.example.data.db.EnhancementHistoryEntity
 import com.example.data.pref.SettingsRepository
@@ -23,9 +22,13 @@ class EnhancerRepository(private val context: Context) {
 
     private val geminiService: GeminiImageEnhancer = GeminiImageEnhancer()
     private val replicateService: ReplicateImageEnhancer = ReplicateImageEnhancer()
-    private val routedService: RoutedImageEnhancer = RoutedImageEnhancer(context, replicateService)
-    private val segmindService: SegmindImageEnhancer = SegmindImageEnhancer()
-    private val huggingFaceService: HuggingFaceImageEnhancer = HuggingFaceImageEnhancer()
+    private val offlineUpscaler: OfflineSuperResolutionEngine = OfflineSuperResolutionEngine()
+    private val routedService: RoutedImageEnhancer = RoutedImageEnhancer(
+        context = context,
+        codeFormerEnhancer = replicateService,
+        geminiUpscaler = geminiService,
+        offlineUpscaler = offlineUpscaler
+    )
     private val demoService: ImageEnhancerService = DemoEnhancerService(context)
     private val analyzer = ImageAnalyzer(context)
 
@@ -56,7 +59,7 @@ class EnhancerRepository(private val context: Context) {
             val apiKey = settingsRepository.getApiKey()
             val fidelity = settingsRepository.getFidelity()
 
-            val enhancementResult = if (useDemoEngine) {
+            val enhancementResult: Result<EnhancedImageResult> = if (useDemoEngine) {
                 progressCallback?.invoke(0.10f, "Processing sample image...")
                 demoService.enhanceImage(
                     imageFile = fileToUpload,
@@ -65,70 +68,16 @@ class EnhancerRepository(private val context: Context) {
                     progressCallback = progressCallback
                 )
             } else {
-                // Priority 1: Hugging Face AI Pipeline (Uses User Token & Hugging Face Models)
-                progressCallback?.invoke(0.08f, "Connecting to Hugging Face AI Engine...")
-                val hfRes = huggingFaceService.enhanceWithCategory(
+                // Execute Auto-Routed Pipeline:
+                // - Faces: Replicate (CodeFormer) -> Gemini AI / Offline Upscaler
+                // - Documents & Scenery: Gemini AI / Offline HD Super-Resolution
+                routedService.enhanceImageWithCategory(
                     imageFile = fileToUpload,
                     apiKey = apiKey,
                     fidelity = fidelity,
                     preDetectedCategory = preDetectedCategory,
                     progressCallback = progressCallback
                 )
-
-                if (hfRes.isSuccess) {
-                    hfRes
-                } else {
-                    val hfError = hfRes.exceptionOrNull()?.message ?: "Hugging Face error"
-                    progressCallback?.invoke(0.35f, "Hugging Face busy ($hfError). Trying Gemini AI Engine...")
-
-                    // Priority 2: Gemini AI Image Enhancement Engine
-                    val geminiRes = geminiService.enhanceWithCategory(
-                        imageFile = fileToUpload,
-                        apiKey = apiKey,
-                        fidelity = fidelity,
-                        preDetectedCategory = preDetectedCategory,
-                        progressCallback = progressCallback
-                    )
-
-                    if (geminiRes.isSuccess) {
-                        geminiRes
-                    } else {
-                        val geminiError = geminiRes.exceptionOrNull()?.message ?: "Gemini error"
-                        progressCallback?.invoke(0.50f, "Gemini offline ($geminiError). Connecting to Replicate...")
-
-                        // Priority 3: Replicate CodeFormer AI Pipeline
-                        val replicateRes = routedService.enhanceImageWithCategory(
-                            imageFile = fileToUpload,
-                            apiKey = apiKey,
-                            fidelity = fidelity,
-                            preDetectedCategory = preDetectedCategory,
-                            progressCallback = progressCallback
-                        )
-
-                        if (replicateRes.isSuccess) {
-                            replicateRes
-                        } else {
-                            val repError = replicateRes.exceptionOrNull()?.message ?: "Replicate error"
-                            progressCallback?.invoke(0.65f, "Replicate failed ($repError). Connecting to Segmind...")
-
-                            // Priority 4: Segmind AI Pipeline
-                            val segmindRes = segmindService.enhanceWithCategory(
-                                imageFile = fileToUpload,
-                                apiKey = apiKey,
-                                fidelity = fidelity,
-                                preDetectedCategory = preDetectedCategory,
-                                progressCallback = progressCallback
-                            )
-
-                            if (segmindRes.isSuccess) {
-                                segmindRes
-                            } else {
-                                val segError = segmindRes.exceptionOrNull()?.message ?: "Segmind error"
-                                Result.failure(Exception("HF: $hfError | Gemini: $geminiError | Replicate: $repError | Segmind: $segError"))
-                            }
-                        }
-                    }
-                }
             }
 
             if (enhancementResult.isFailure) {

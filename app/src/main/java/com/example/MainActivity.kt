@@ -14,11 +14,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        try {
-            MobileAds.initialize(this) {}
-        } catch (e: Throwable) {
-            e.printStackTrace()
-        }
+        Thread {
+            try {
+                MobileAds.initialize(this) {}
+            } catch (e: Throwable) {
+                e.printStackTrace()
+            }
+        }.start()
         setContent {
             val viewModel: EnhancerViewModel = viewModel()
             val bgViewModel: BackgroundRemoverViewModel = viewModel()

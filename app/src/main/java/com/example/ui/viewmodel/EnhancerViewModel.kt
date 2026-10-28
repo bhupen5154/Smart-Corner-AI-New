@@ -224,27 +224,27 @@ class EnhancerViewModel(application: Application) : AndroidViewModel(application
 
         when (category) {
             ImageCategory.FACE -> {
-                _processingState.value = _processingState.value.copy(progress = 0.15f, statusText = "Stage 1/2: CodeFormer Face Restoration...")
+                _processingState.value = _processingState.value.copy(progress = 0.15f, statusText = "Stage 1/2: Replicate CodeFormer Face Restoration...")
                 delay(600)
-                _processingState.value = _processingState.value.copy(progress = 0.45f, statusText = "Stage 1/2: Restoring facial landmarks & features...")
+                _processingState.value = _processingState.value.copy(progress = 0.45f, statusText = "Stage 1/2: Restoring eyes, lips & facial textures...")
                 delay(800)
-                _processingState.value = _processingState.value.copy(progress = 0.65f, statusText = "Stage 2/2: Google Upscaler x4 HD Super-Resolution...")
+                _processingState.value = _processingState.value.copy(progress = 0.65f, statusText = "Stage 2/2: Gemini AI / Smart HD Super-Resolution Upscaling...")
                 delay(800)
-                _processingState.value = _processingState.value.copy(progress = 0.95f, statusText = "Stage 2/2: Finalizing 4K photo output...")
+                _processingState.value = _processingState.value.copy(progress = 0.95f, statusText = "Stage 2/2: Finalizing 4K crystal-clear photo output...")
                 delay(400)
             }
             ImageCategory.DOCUMENT -> {
                 _processingState.value = _processingState.value.copy(progress = 0.20f, statusText = "Stage 1/1: Document Text & Layout Scanning...")
                 delay(600)
-                _processingState.value = _processingState.value.copy(progress = 0.60f, statusText = "Stage 1/1: Google Upscaler x4 Document Super-Resolution...")
+                _processingState.value = _processingState.value.copy(progress = 0.60f, statusText = "Stage 1/1: Gemini AI / Smart HD Document Super-Resolution...")
                 delay(900)
-                _processingState.value = _processingState.value.copy(progress = 0.95f, statusText = "Stage 1/1: Deburring text lines & contrast...")
+                _processingState.value = _processingState.value.copy(progress = 0.95f, statusText = "Stage 1/1: Deburring text lines & optimizing contrast...")
                 delay(400)
             }
             ImageCategory.NORMAL_PHOTO -> {
-                _processingState.value = _processingState.value.copy(progress = 0.20f, statusText = "Stage 1/1: Image Scene Scanning...")
+                _processingState.value = _processingState.value.copy(progress = 0.20f, statusText = "Stage 1/1: Image Scene & Detail Scanning...")
                 delay(600)
-                _processingState.value = _processingState.value.copy(progress = 0.65f, statusText = "Stage 1/1: Google Upscaler x4 Deep Resolution...")
+                _processingState.value = _processingState.value.copy(progress = 0.65f, statusText = "Stage 1/1: Gemini AI / Smart HD Deep Resolution Upscaling...")
                 delay(900)
                 _processingState.value = _processingState.value.copy(progress = 0.95f, statusText = "Stage 1/1: Polishing textures & detail synthesis...")
                 delay(400)

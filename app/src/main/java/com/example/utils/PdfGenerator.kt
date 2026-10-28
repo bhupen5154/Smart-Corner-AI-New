@@ -272,7 +272,8 @@ object PdfGenerator {
         val baos = ByteArrayOutputStream()
         scaled.compress(Bitmap.CompressFormat.JPEG, quality.compressQuality, baos)
         val compressedBytes = baos.toByteArray()
-        return BitmapFactory.decodeByteArray(compressedBytes, 0, compressedBytes.size)
+        val decodeOptions = BitmapFactory.Options().apply { inSampleSize = 1 }
+        return BitmapFactory.decodeByteArray(compressedBytes, 0, compressedBytes.size, decodeOptions) ?: scaled
     }
 
     private fun calculateImageDestRect(

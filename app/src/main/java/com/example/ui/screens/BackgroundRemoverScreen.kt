@@ -118,8 +118,7 @@ fun BackgroundRemoverScreen(
     ) { uri: Uri? ->
         uri?.let {
             try {
-                val stream = context.contentResolver.openInputStream(it)
-                val bitmap = BitmapFactory.decodeStream(stream)
+                val bitmap = com.example.utils.BitmapUtils.decodeSampledBitmapFromUri(context, it, 2048, 2048)
                 if (bitmap != null) {
                     pendingCropBitmap = bitmap
                     showCropDialog = true
@@ -137,8 +136,7 @@ fun BackgroundRemoverScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let {
-            val stream = context.contentResolver.openInputStream(it)
-            val bgBitmap = BitmapFactory.decodeStream(stream)
+            val bgBitmap = com.example.utils.BitmapUtils.decodeSampledBitmapFromUri(context, it, 2048, 2048)
             viewModel.selectBackgroundImage(bgBitmap)
         }
     }
@@ -368,9 +366,11 @@ fun BackgroundRemoverScreen(
 
                             OutlinedButton(
                                 onClick = {
-                                    val sampleBitmap = BitmapFactory.decodeResource(
+                                    val sampleBitmap = com.example.utils.BitmapUtils.decodeSampledBitmapFromResource(
                                         context.resources,
-                                        com.example.R.drawable.ic_card_02
+                                        com.example.R.drawable.ic_card_02,
+                                        1024,
+                                        1024
                                     )
                                     if (sampleBitmap != null) {
                                         pendingCropBitmap = sampleBitmap

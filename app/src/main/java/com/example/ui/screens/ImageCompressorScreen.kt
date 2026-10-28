@@ -150,12 +150,16 @@ fun ImageCompressorScreen(
     // Initialize with default demo photo if not already set
     LaunchedEffect(Unit) {
         if (rawOriginalBitmap == null) {
-            val sampleBitmap = BitmapFactory.decodeResource(
+            val sampleBitmap = com.example.utils.BitmapUtils.decodeSampledBitmapFromResource(
                 context.resources,
-                R.drawable.ic_card_05
-            ) ?: BitmapFactory.decodeResource(
+                R.drawable.ic_card_05,
+                1024,
+                1024
+            ) ?: com.example.utils.BitmapUtils.decodeSampledBitmapFromResource(
                 context.resources,
-                R.drawable.ic_card_01
+                R.drawable.ic_card_01,
+                1024,
+                1024
             )
             sampleBitmap?.let {
                 rawOriginalBitmap = it
@@ -176,7 +180,7 @@ fun ImageCompressorScreen(
             coroutineScope.launch(Dispatchers.IO) {
                 val file = copyUriToCache(context, it)
                 if (file != null) {
-                    val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+                    val bitmap = com.example.utils.BitmapUtils.decodeSampledBitmapFromFile(file.absolutePath, 2048, 2048)
                     if (bitmap != null) {
                         withContext(Dispatchers.Main) {
                             pendingCropBitmap = bitmap
@@ -204,7 +208,7 @@ fun ImageCompressorScreen(
     ) { success: Boolean ->
         if (success && cameraTempFile != null) {
             coroutineScope.launch(Dispatchers.IO) {
-                val bitmap = BitmapFactory.decodeFile(cameraTempFile!!.absolutePath)
+                val bitmap = com.example.utils.BitmapUtils.decodeSampledBitmapFromFile(cameraTempFile!!.absolutePath, 2048, 2048)
                 if (bitmap != null) {
                     withContext(Dispatchers.Main) {
                         pendingCropBitmap = bitmap
@@ -935,7 +939,7 @@ private suspend fun compressBitmapToTarget(
     val testBytes = testBaos.toByteArray()
 
     if (testBytes.size <= targetMaxBytes) {
-        val decodedBm = BitmapFactory.decodeByteArray(testBytes, 0, testBytes.size) ?: sourceBitmap
+        val decodedBm = com.example.utils.BitmapUtils.decodeSampledBitmapFromByteArray(testBytes, 0, testBytes.size) ?: sourceBitmap
         return@withContext Pair(decodedBm, testBytes)
     }
 
@@ -964,7 +968,7 @@ private suspend fun compressBitmapToTarget(
 
         if (currentBytes.size <= targetMaxBytes) {
             bestBytes = currentBytes
-            bestBm = BitmapFactory.decodeByteArray(currentBytes, 0, currentBytes.size) ?: scaledBm
+            bestBm = scaledBm
 
             // If it's already within 82%-100% of target limit, we are done
             if (currentBytes.size >= targetMaxBytes * 0.82) {
@@ -998,7 +1002,7 @@ private suspend fun compressBitmapToTarget(
             val bytes = baos.toByteArray()
             if (bytes.size <= targetMaxBytes || forcedScale <= 0.05f) {
                 bestBytes = bytes
-                bestBm = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: scaledBm
+                bestBm = scaledBm
                 break
             }
             forcedScale *= 0.7f

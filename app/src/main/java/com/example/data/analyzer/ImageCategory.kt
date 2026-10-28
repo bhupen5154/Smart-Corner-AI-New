@@ -8,20 +8,20 @@ enum class ImageCategory(
 ) {
     FACE(
         typeName = "Face Photo",
-        selectedModelText = "CodeFormer → Google Upscaler",
+        selectedModelText = "Replicate CodeFormer → HD Upscaler",
         iconResName = "ic_face",
-        description = "Facial restoration followed by 4x HD super-resolution"
+        description = "Replicate AI facial restoration followed by HD super-resolution"
     ),
     DOCUMENT(
         typeName = "Document",
-        selectedModelText = "Google Upscaler",
+        selectedModelText = "Gemini / HD Upscaler",
         iconResName = "ic_document",
-        description = "Clean document text sharpening & 4x HD super-resolution"
+        description = "Crisp text sharpening & HD super-resolution upscaling"
     ),
     NORMAL_PHOTO(
         typeName = "Normal Photo",
-        selectedModelText = "Google Upscaler",
+        selectedModelText = "Gemini / HD Upscaler",
         iconResName = "ic_photo",
-        description = "4x Deep-learning super-resolution for general images & scenery"
+        description = "Deep-learning HD super-resolution upscaling for general photos & scenery"
     )
 }
