@@ -12,6 +12,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.ui.screens.BackgroundRemoverScreen
+import com.example.ui.screens.EfpsLauncherScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ImageCompressorScreen
 import com.example.ui.screens.ImageToPdfScreen
@@ -34,6 +35,7 @@ import com.example.ui.viewmodel.SmartCalculatorViewModel
 
 object NavRoutes {
     const val MAIN_HOME = "main_home"
+    const val EFPS_LAUNCHER = "efps_launcher"
     const val PHOTO_ENHANCER_HOME = "home"
     const val BACKGROUND_REMOVER = "background_remover"
     const val PASSPORT_PHOTO = "passport_photo"
@@ -91,6 +93,7 @@ fun AppNavigation(
         ) {
             composable(NavRoutes.MAIN_HOME) {
                 MainStudioHomeScreen(
+                    onNavigateToEfpsLite = { navController.navigate(NavRoutes.EFPS_LAUNCHER) },
                     onNavigateToPhotoEnhancer = {
                         viewModel.reset()
                         navController.navigate(NavRoutes.PHOTO_ENHANCER_HOME)
@@ -110,6 +113,12 @@ fun AppNavigation(
                     onNavigateToImageCompressor = { navController.navigate(NavRoutes.IMAGE_COMPRESSOR) },
                     onNavigateToSmartCalculator = { navController.navigate(NavRoutes.SMART_CALCULATOR_HOME) },
                     onNavigateToSettings = { navController.navigate(NavRoutes.SETTINGS) }
+                )
+            }
+
+            composable(NavRoutes.EFPS_LAUNCHER) {
+                EfpsLauncherScreen(
+                    onBackClick = { navController.popBackStack() }
                 )
             }
 

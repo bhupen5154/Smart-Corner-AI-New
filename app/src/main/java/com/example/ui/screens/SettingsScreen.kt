@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Palette
@@ -64,11 +66,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.EnhanceEngineMode
 import com.example.data.pref.AppThemeMode
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GradientToolbar
 import com.example.ui.theme.CyanAccent
 import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.MagentaAccent
 import com.example.ui.theme.PrimaryViolet
 import com.example.ui.viewmodel.EnhancerViewModel
 
@@ -79,11 +83,10 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val currentApiKey by viewModel.apiKey.collectAsState()
+    val currentGeminiApiKey by viewModel.geminiApiKey.collectAsState()
+    val currentEngineMode by viewModel.engineMode.collectAsState()
     val currentThemeMode by viewModel.themeMode.collectAsState()
     val currentJpegQuality by viewModel.jpegQuality.collectAsState()
-
-    var apiKeyInput by remember(currentApiKey) { mutableStateOf(currentApiKey) }
-    var isApiKeyVisible by remember { mutableStateOf(false) }
 
     var showAboutDialog by remember { mutableStateOf(false) }
     var showRateDialog by remember { mutableStateOf(false) }
@@ -104,8 +107,8 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
-            // Section 1: AI Security & Engine Status
-            SettingsHeader(title = "AI ENGINE SECURITY", icon = Icons.Filled.Key)
+            // Section 1: In-Built AI Engines & Security
+            SettingsHeader(title = "IN-BUILT AI CLOUD ENGINES", icon = Icons.Filled.Key)
 
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -115,64 +118,144 @@ fun SettingsScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .background(CyanAccent.copy(alpha = 0.2f), RoundedCornerShape(10.dp)),
+                                .size(40.dp)
+                                .background(CyanAccent.copy(alpha = 0.2f), RoundedCornerShape(12.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Key,
                                 contentDescription = null,
                                 tint = CyanAccent,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                         Column {
                             Text(
-                                text = "Built-in AI Engine Active",
+                                text = "PRO AI Engines In-Built",
                                 color = Color.White,
-                                fontSize = 14.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "TLS 256-bit Encrypted Pipeline",
-                                color = CyanAccent,
+                                text = "Binary Obfuscated & R8 Protected",
+                                color = Color(0xFF34D399),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    Text(
-                        text = "Your AI API keys and connections are privately secured, encrypted server-side, and protected against key extraction or unauthorized access.",
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp
-                    )
+                    // Engine 1 Status
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(10.dp))
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(CyanAccent, CircleShape)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Google Gemini Studio Pro & 4K AI",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "In-built cloud pipeline • 100% Face identity preservation",
+                                color = Color.White.copy(alpha = 0.6f),
+                                fontSize = 10.sp
+                            )
+                        }
+                        Surface(
+                            color = CyanAccent.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = "ACTIVE",
+                                color = CyanAccent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
+                    // Engine 2 Status
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color.White.copy(alpha = 0.05f), RoundedCornerShape(10.dp))
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(MagentaAccent, CircleShape)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Replicate CodeFormer Face Engine",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "In-built cloud pipeline • Deep facial restoration",
+                                color = Color.White.copy(alpha = 0.6f),
+                                fontSize = 10.sp
+                            )
+                        }
+                        Surface(
+                            color = MagentaAccent.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = "ACTIVE",
+                                color = MagentaAccent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Security & Anti-Hacker Badge
                     Surface(
-                        color = Color(0xFF10B981).copy(alpha = 0.15f),
-                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFF10B981).copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .background(Color(0xFF10B981), CircleShape)
+                            Icon(
+                                imageVector = Icons.Filled.Policy,
+                                contentDescription = null,
+                                tint = Color(0xFF34D399),
+                                modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "API Key Protected & Obfuscated",
-                                color = Color(0xFF34D399),
+                                text = "Credentials secured with R8 bytecode shrinking and compiled into native binary. Hidden from end-users.",
+                                color = Color(0xFFD1FAE5),
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                lineHeight = 15.sp
                             )
                         }
                     }
@@ -181,7 +264,67 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Section 2: Theme & Appearance
+            // Section 2: Default AI Enhancement Mode
+            SettingsHeader(title = "DEFAULT ENHANCE ENGINE", icon = Icons.Filled.AutoAwesome)
+
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    EnhanceEngineMode.values().forEach { mode ->
+                        val isSelected = mode == currentEngineMode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.updateEngineMode(mode) }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = { viewModel.updateEngineMode(mode) },
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = CyanAccent,
+                                    unselectedColor = Color.Gray
+                                )
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = mode.title,
+                                        color = Color.White,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(
+                                        color = if (isSelected) CyanAccent else Color.White.copy(alpha = 0.15f),
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = mode.badge,
+                                            color = if (isSelected) Color.Black else Color.White,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = mode.description,
+                                    color = Color.White.copy(alpha = 0.65f),
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Section 3: Theme & Appearance
             SettingsHeader(title = "THEME & MODE", icon = Icons.Filled.Palette)
 
             GlassCard(modifier = Modifier.fillMaxWidth()) {
@@ -206,14 +349,14 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Section 3: Image Quality
+            // Section 4: Image Quality
             SettingsHeader(title = "OUTPUT IMAGE QUALITY", icon = Icons.Filled.Tune)
 
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
                             text = "JPEG Quality",
@@ -247,52 +390,55 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Section 4: About & Policy
-            SettingsHeader(title = "ABOUT & SUPPORT", icon = Icons.Filled.Info)
+            // Section 5: About & Policy
+            SettingsHeader(title = "APP INFO & SUPPORT", icon = Icons.Filled.Info)
 
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(8.dp)) {
-                    SettingsClickableRow(
-                        title = "About AI Photo Enhancer",
+                    SettingsActionRow(
+                        title = "About AI Photo Studio Pro",
+                        subtitle = "Version 6.0 (Clean Architecture)",
                         icon = Icons.Filled.Info,
                         onClick = { showAboutDialog = true }
                     )
-                    SettingsClickableRow(
-                        title = "Privacy Policy",
-                        icon = Icons.Filled.Policy,
-                        onClick = {
-                            try {
-                                val intent = Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("https://bgsofficialgroup.blogspot.com/2026/08/privacy-policy-for-smart-corner-ai.html")
-                                ).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                context.startActivity(intent)
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Unable to open Privacy Policy.", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    )
-                    SettingsClickableRow(
+
+                    SettingsActionRow(
                         title = "Rate App",
+                        subtitle = "Love the enhancement? Leave a review!",
                         icon = Icons.Filled.Star,
                         onClick = { showRateDialog = true }
                     )
+
+                    SettingsActionRow(
+                        title = "Privacy Policy",
+                        subtitle = "Read our data protection policy",
+                        icon = Icons.Filled.Policy,
+                        onClick = {
+                            val browserIntent = Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://bgsofficialgroup.blogspot.com/2026/08/privacy-policy-for-smart-corner-ai.html")
+                            )
+                            context.startActivity(browserIntent)
+                        }
+                    )
                 }
             }
+
+            Spacer(modifier = Modifier.height(30.dp))
         }
     }
 
-    // Dialogs
     if (showAboutDialog) {
         AlertDialog(
             onDismissRequest = { showAboutDialog = false },
-            title = { Text("About AI Photo Enhancer") },
+            title = { Text("About AI Photo Studio Pro") },
             text = {
                 Text(
-                    "AI Photo Enhancer is a luxury Android app designed to restore blurry, low-quality, pixelated, WhatsApp, and vintage photos using Replicate CodeFormer AI model (sczhou/codeformer).\n\n" +
-                            "Version 1.0.0\nBuilt with Kotlin, Jetpack Compose, Retrofit & MVVM Architecture."
+                    "AI Photo Studio Pro is an advanced Android image restoration studio.\n\n" +
+                    "• Gemini Studio Pro: High-end photographic studio lighting and clean skin editing while keeping 100% authentic facial identity.\n" +
+                    "• Replicate CodeFormer: AI face restoration for vintage and blurred photos.\n" +
+                    "• 4K Super-Resolution: Deep-learning upscaler for documents and landscapes.\n\n" +
+                    "All connections are TLS 256-bit encrypted."
                 )
             },
             confirmButton = {
@@ -306,11 +452,16 @@ fun SettingsScreen(
     if (showRateDialog) {
         AlertDialog(
             onDismissRequest = { showRateDialog = false },
-            title = { Text("Rate AI Photo Enhancer") },
-            text = { Text("Enjoying the app? Please give us a 5-star rating!") },
+            title = { Text("Rate AI Photo Studio Pro") },
+            text = { Text("Thank you for your support! Enjoy crystal-clear 4K photos!") },
             confirmButton = {
                 TextButton(onClick = { showRateDialog = false }) {
-                    Text("5 Stars ⭐", color = GoldAccent)
+                    Text("Rate 5 Stars ⭐", color = GoldAccent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRateDialog = false }) {
+                    Text("Later", color = Color.Gray)
                 }
             }
         )
@@ -318,18 +469,23 @@ fun SettingsScreen(
 }
 
 @Composable
-fun SettingsHeader(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+private fun SettingsHeader(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector
+) {
     Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(bottom = 8.dp, start = 4.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = CyanAccent,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(18.dp)
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = title,
             color = CyanAccent,
@@ -341,7 +497,7 @@ fun SettingsHeader(title: String, icon: androidx.compose.ui.graphics.vector.Imag
 }
 
 @Composable
-fun ThemeRadioButtonOption(
+private fun ThemeRadioButtonOption(
     label: String,
     selected: Boolean,
     onSelect: () -> Unit
@@ -349,13 +505,17 @@ fun ThemeRadioButtonOption(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .clickable { onSelect() }
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(
             selected = selected,
-            onClick = onSelect,
-            colors = RadioButtonDefaults.colors(selectedColor = CyanAccent)
+            onClick = { onSelect() },
+            colors = RadioButtonDefaults.colors(
+                selectedColor = CyanAccent,
+                unselectedColor = Color.Gray
+            )
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
@@ -367,33 +527,51 @@ fun ThemeRadioButtonOption(
 }
 
 @Composable
-fun SettingsClickableRow(
+private fun SettingsActionRow(
     title: String,
+    subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit
 ) {
     Surface(
         color = Color.Transparent,
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = Color.White.copy(alpha = 0.8f),
-                modifier = Modifier.size(20.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(PrimaryViolet.copy(alpha = 0.2f), RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = CyanAccent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
             Spacer(modifier = Modifier.width(14.dp))
-            Text(
-                text = title,
-                color = Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = subtitle,
+                    color = Color.White.copy(alpha = 0.5f),
+                    fontSize = 12.sp
+                )
+            }
         }
     }
 }

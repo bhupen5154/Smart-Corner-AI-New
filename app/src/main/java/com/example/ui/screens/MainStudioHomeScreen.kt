@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -10,6 +11,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -88,10 +92,15 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -140,6 +149,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.components.MrecAdView
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.InstallStateUpdatedListener
+import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.InstallStatus
+import com.google.android.play.core.install.model.UpdateAvailability
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -151,6 +166,7 @@ private val BottomNavBg = Color(0xFF0E1422)
 private val DrawerBg = Color(0xFF0F1523)
 
 // Category Number Colors
+private val BadgeEfpsGreen = Color(0xFF16A34A)
 private val BadgeBlue = Color(0xFF1E6FFF)
 private val BadgeGreen = Color(0xFF10B981)
 private val BadgePurple = Color(0xFF8B5CF6)
@@ -164,6 +180,7 @@ private val BadgeIndigo = Color(0xFF6366F1)
 
 @Composable
 fun MainStudioHomeScreen(
+    onNavigateToEfpsLite: () -> Unit = {},
     onNavigateToPhotoEnhancer: () -> Unit,
     onNavigateToBackgroundRemover: () -> Unit,
     onNavigateToPassportPhoto: () -> Unit = {},
@@ -173,11 +190,109 @@ fun MainStudioHomeScreen(
     onNavigateToSettings: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val snackbarHostState = remember { SnackbarHostState() }
     var selectedTab by remember { mutableIntStateOf(0) }
+    var hasCheckedUpdateThisSession by remember { mutableStateOf(false) }
 
     val youtubeUrl = "https://youtube.com/@bgtechnicalboy-el3ih?si=NXWr1yybel7lIFU3"
+
+    // Google Play In-App Updates (AppUpdateManager API: Immediate & Flexible)
+    val appUpdateManager = remember(context) {
+        runCatching { AppUpdateManagerFactory.create(context) }.getOrNull()
+    }
+
+    val updateFlowLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) {
+            // Update flow cancelled or failed; user can continue using the app
+        }
+    }
+
+    val showCompleteUpdateSnackbar: () -> Unit = remember(appUpdateManager, snackbarHostState) {
+        {
+            coroutineScope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = "An update has just been downloaded.",
+                    actionLabel = "RESTART",
+                    duration = SnackbarDuration.Indefinite
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    appUpdateManager?.completeUpdate()
+                }
+            }
+        }
+    }
+
+    DisposableEffect(appUpdateManager) {
+        val installListener = InstallStateUpdatedListener { state ->
+            if (state.installStatus() == InstallStatus.DOWNLOADED) {
+                showCompleteUpdateSnackbar()
+            }
+        }
+        appUpdateManager?.registerListener(installListener)
+        onDispose {
+            appUpdateManager?.unregisterListener(installListener)
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, appUpdateManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && appUpdateManager != null) {
+                appUpdateManager.appUpdateInfo.addOnSuccessListener { appUpdateInfo ->
+                    when {
+                        // Flexible update already downloaded and waiting to be installed
+                        appUpdateInfo.installStatus() == InstallStatus.DOWNLOADED -> {
+                            showCompleteUpdateSnackbar()
+                        }
+                        // Immediate update was stalled in progress — resume it
+                        appUpdateInfo.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS -> {
+                            runCatching {
+                                appUpdateManager.startUpdateFlowForResult(
+                                    appUpdateInfo,
+                                    updateFlowLauncher,
+                                    AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build()
+                                )
+                            }
+                        }
+                        // New update available on Google Play
+                        appUpdateInfo.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE && !hasCheckedUpdateThisSession -> {
+                            hasCheckedUpdateThisSession = true
+                            val isHighPriorityOrStale = appUpdateInfo.updatePriority() >= 4 ||
+                                (appUpdateInfo.clientVersionStalenessDays() ?: 0) >= 7
+
+                            val updateType = when {
+                                isHighPriorityOrStale && appUpdateInfo.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE) ->
+                                    AppUpdateType.IMMEDIATE
+                                appUpdateInfo.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE) ->
+                                    AppUpdateType.FLEXIBLE
+                                appUpdateInfo.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE) ->
+                                    AppUpdateType.IMMEDIATE
+                                else -> null
+                            }
+
+                            if (updateType != null) {
+                                runCatching {
+                                    appUpdateManager.startUpdateFlowForResult(
+                                        appUpdateInfo,
+                                        updateFlowLauncher,
+                                        AppUpdateOptions.newBuilder(updateType).build()
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     // Request Storage Permission on App Launch
     val storagePermissionLauncher = rememberLauncherForActivityResult(
@@ -260,6 +375,7 @@ fun MainStudioHomeScreen(
     ) {
         Scaffold(
             containerColor = DarkBg,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             topBar = {
                 StudioTopAppBar(
                     onMenuClick = {
@@ -317,6 +433,25 @@ fun MainStudioHomeScreen(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // CARD 00: eFPS Lite Auto Cliker
+                AnimatedCardItem(visible = isVisible, delayMs = 0) {
+                    StudioToolCardContainer(
+                        numberBadge = "00",
+                        badgeColor = BadgeEfpsGreen,
+                        title = "eFPS Lite Auto Cliker",
+                        subtitleAnnotated = buildAnnotatedString {
+                            append("Gujarat eFPS Portal\n")
+                            withStyle(SpanStyle(color = Color(0xFF4ADE80), fontWeight = FontWeight.Bold)) {
+                                append("Smart Auto Clicker")
+                            }
+                        },
+                        chips = listOf("AUTO", "MANTRA L1"),
+                        testTag = "card_efps_lite",
+                        onClick = onNavigateToEfpsLite,
+                        previewContent = { EfpsLitePreviewGraphic() }
+                    )
+                }
+
                 // CARD 01: AI Photo Enhancer
                 AnimatedCardItem(visible = isVisible, delayMs = 50) {
                     StudioToolCardContainer(
@@ -1197,6 +1332,45 @@ private fun LowQualityColorImage(
                 strokeWidth = 1f
             )
             y += step
+        }
+    }
+}
+
+@Composable
+private fun EfpsLitePreviewGraphic() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF0F2942), Color(0xFF0A1D2E))
+                )
+            )
+            .padding(6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = Color(0xFF16A34A)
+            ) {
+                Text(
+                    text = "⚡ Smart ON",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+            Text(
+                text = "eFPS Mobile",
+                color = Color(0xFF93C5FD),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

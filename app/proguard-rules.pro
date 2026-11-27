@@ -48,3 +48,12 @@
 
 # Jetpack Compose & ViewModel
 -dontwarn androidx.compose.**
+
+# Keep Javascript Interfaces for Mantra RD Service and WebView
+-keepattributes JavascriptInterface
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+# Keep eFPS Smart components
+-keep class com.example.efps.** { *; }

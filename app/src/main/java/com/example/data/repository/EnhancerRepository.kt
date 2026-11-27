@@ -11,6 +11,7 @@ import com.example.data.api.OfflineSuperResolutionEngine
 import com.example.data.api.ReplicateImageEnhancer
 import com.example.data.db.AppDatabase
 import com.example.data.db.EnhancementHistoryEntity
+import com.example.data.model.EnhanceEngineMode
 import com.example.data.pref.SettingsRepository
 import com.example.data.routing.RoutedImageEnhancer
 import com.example.utils.ImageCompressor
@@ -44,6 +45,7 @@ class EnhancerRepository(private val context: Context) {
     suspend fun enhanceImage(
         originalFile: File,
         useDemoEngine: Boolean = false,
+        engineMode: EnhanceEngineMode? = null,
         preDetectedCategory: ImageCategory? = null,
         onStatusToast: ((String) -> Unit)? = null,
         progressCallback: ((Float, String) -> Unit)? = null
@@ -56,28 +58,75 @@ class EnhancerRepository(private val context: Context) {
             val compressedResult = ImageCompressor.compressIfNeeded(context, originalFile, jpegQuality)
             val fileToUpload = compressedResult.file
 
-            val apiKey = settingsRepository.getApiKey()
+            val replicateKey = settingsRepository.getApiKey()
+            val geminiKey = settingsRepository.getGeminiApiKey()
             val fidelity = settingsRepository.getFidelity()
+            val activeEngine = engineMode ?: settingsRepository.getEnhanceEngineMode()
 
             val enhancementResult: Result<EnhancedImageResult> = if (useDemoEngine) {
                 progressCallback?.invoke(0.10f, "Processing sample image...")
                 demoService.enhanceImage(
                     imageFile = fileToUpload,
-                    apiKey = apiKey,
+                    apiKey = replicateKey,
                     fidelity = fidelity,
                     progressCallback = progressCallback
                 )
             } else {
-                // Execute Auto-Routed Pipeline:
-                // - Faces: Replicate (CodeFormer) -> Gemini AI / Offline Upscaler
-                // - Documents & Scenery: Gemini AI / Offline HD Super-Resolution
-                routedService.enhanceImageWithCategory(
-                    imageFile = fileToUpload,
-                    apiKey = apiKey,
-                    fidelity = fidelity,
-                    preDetectedCategory = preDetectedCategory,
-                    progressCallback = progressCallback
-                )
+                when (activeEngine) {
+                    EnhanceEngineMode.GEMINI_STUDIO_PRO -> {
+                        // Studio Level Editing with 100% Face Identity Preservation
+                        progressCallback?.invoke(0.10f, "Gemini Studio Pro: Enhancing studio lighting & clean face...")
+                        geminiService.enhanceWithStudioPrompt(
+                            imageFile = fileToUpload,
+                            apiKey = geminiKey.ifBlank { replicateKey },
+                            fidelity = fidelity,
+                            progressCallback = progressCallback
+                        )
+                    }
+
+                    EnhanceEngineMode.REPLICATE_FACE -> {
+                        // Specialized Replicate CodeFormer Face Restoration
+                        progressCallback?.invoke(0.10f, "Replicate CodeFormer: Restoring facial landmarks & features...")
+                        replicateService.enhanceImage(
+                            imageFile = fileToUpload,
+                            apiKey = replicateKey,
+                            fidelity = fidelity,
+                            progressCallback = progressCallback
+                        )
+                    }
+
+                    EnhanceEngineMode.SUPER_RESOLUTION -> {
+                        // 4K Ultra HD Super-Resolution
+                        progressCallback?.invoke(0.10f, "HD Super-Resolution: Deep detail upscaling...")
+                        val gRes = geminiService.enhanceWithCategory(
+                            imageFile = fileToUpload,
+                            apiKey = geminiKey.ifBlank { replicateKey },
+                            fidelity = fidelity,
+                            preDetectedCategory = preDetectedCategory ?: ImageCategory.NORMAL_PHOTO,
+                            progressCallback = progressCallback
+                        )
+                        if (gRes.isSuccess) {
+                            gRes
+                        } else {
+                            offlineUpscaler.upscaleImage(
+                                imageFile = fileToUpload,
+                                upscaleFactor = 2,
+                                progressCallback = progressCallback
+                            )
+                        }
+                    }
+
+                    EnhanceEngineMode.AUTO_ROUTED -> {
+                        // Auto-detect and route
+                        routedService.enhanceImageWithCategory(
+                            imageFile = fileToUpload,
+                            apiKey = replicateKey,
+                            fidelity = fidelity,
+                            preDetectedCategory = preDetectedCategory,
+                            progressCallback = progressCallback
+                        )
+                    }
+                }
             }
 
             if (enhancementResult.isFailure) {

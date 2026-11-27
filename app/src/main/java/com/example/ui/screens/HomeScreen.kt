@@ -13,6 +13,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import com.example.data.model.EnhanceEngineMode
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -112,6 +114,7 @@ fun HomeScreen(
     val isAnalyzing by viewModel.isAnalyzing.collectAsState()
     val historyList by viewModel.historyList.collectAsState()
     val apiKey by viewModel.apiKey.collectAsState()
+    val currentEngineMode by viewModel.engineMode.collectAsState()
 
     var cameraTempUri by remember { mutableStateOf<Uri?>(null) }
     var cameraTempFile by remember { mutableStateOf<File?>(null) }
@@ -179,7 +182,7 @@ fun HomeScreen(
         // Gradient Top Bar
         GradientToolbar(
             title = "AI Photo Enhancer",
-            subtitle = if (apiKey.isNotBlank()) "PRO" else "DEMO",
+            subtitle = "PRO STUDIO",
             onBackClick = onBackClick,
             onSettingsClick = onNavigateToSettings
         )
@@ -312,6 +315,99 @@ fun HomeScreen(
                 )
                 Spacer(modifier = Modifier.height(20.dp))
             }
+
+            // AI Editing Engine Selector Card
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 18.dp
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = CyanAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "AI EDITING ENGINE",
+                                color = CyanAccent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp
+                            )
+                        }
+
+                        Surface(
+                            color = PrimaryViolet.copy(alpha = 0.35f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = currentEngineMode.badge,
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Engine Selection Chips
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        EnhanceEngineMode.values().forEach { mode ->
+                            val isSelected = mode == currentEngineMode
+                            Surface(
+                                color = if (isSelected) PrimaryViolet else Color.White.copy(alpha = 0.08f),
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (isSelected) CyanAccent else Color.White.copy(alpha = 0.15f)
+                                ),
+                                modifier = Modifier.clickable { viewModel.updateEngineMode(mode) }
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                    Text(
+                                        text = mode.title,
+                                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.85f),
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = mode.badge,
+                                        color = if (isSelected) CyanAccent else Color.White.copy(alpha = 0.45f),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = currentEngineMode.description,
+                        color = Color.White.copy(alpha = 0.70f),
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
 
             // Primary Enhance Action Button
             Box(

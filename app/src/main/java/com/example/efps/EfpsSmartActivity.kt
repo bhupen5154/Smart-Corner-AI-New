@@ -1,0 +1,439 @@
+package com.example.efps
+
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.webkit.WebView
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.GravityCompat
+import androidx.drawerlayout.widget.DrawerLayout
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.example.R
+import com.example.utils.RewardedAdManager
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.navigation.NavigationView
+
+/**
+ * Standalone Activity providing a mobile-friendly full-screen WebView interface
+ * for the Gujarat eFPS Portal (eFPS Lite) with a native Android Navigation Drawer (Side Menu),
+ * Toolbar Quick Actions (Bill, Phone View, Desktop View, Refresh),
+ * Chrome Extension style [Smart] Auto Clicker button & controls,
+ * and seamless Mantra MFS110 L1 RD Service integration.
+ */
+class EfpsSmartActivity : AppCompatActivity() {
+
+    private lateinit var mantraRDServiceManager: MantraRDServiceManager
+    private lateinit var smartSettingsManager: SmartSettingsManager
+    private lateinit var profileCredentialsManager: ProfileCredentialsManager
+    private lateinit var webViewManager: WebViewManager
+
+    // UI View References
+    private lateinit var drawerLayout: DrawerLayout
+    private lateinit var toolbar: MaterialToolbar
+    private lateinit var btnToolbarBill: MaterialCardView
+    private lateinit var btnToolbarPhoneView: ImageView
+    private lateinit var btnToolbarDesktopView: ImageView
+    private lateinit var btnToolbarRefresh: ImageView
+    private lateinit var btnSmartExtension: MaterialCardView
+    private lateinit var tvSmartBadge: TextView
+    private lateinit var ivSmartIcon: ImageView
+    private lateinit var navigationView: NavigationView
+    private lateinit var progressBar: ProgressBar
+    private lateinit var swipeRefreshLayout: SwipeRefreshLayout
+    private lateinit var webView: WebView
+    private lateinit var layoutError: LinearLayout
+    private lateinit var btnRetry: Button
+
+    // Drawer Header View References
+    private var tvNavHeaderStatus: TextView? = null
+
+    // Double-back-to-exit handling
+    private var doubleBackToExitPressedOnce = false
+    private val exitHandler = Handler(Looper.getMainLooper())
+
+    companion object {
+        @Volatile
+        var isEfpsSessionOpen: Boolean = false
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        isEfpsSessionOpen = true
+        // Pre-resolve DNS on background thread so WebView connects immediately
+        Thread {
+            runCatching { java.net.InetAddress.getAllByName("efps.gujarat.gov.in") }
+        }.start()
+        setContentView(R.layout.activity_efps_smart)
+
+        smartSettingsManager = SmartSettingsManager(this)
+        profileCredentialsManager = ProfileCredentialsManager(this)
+
+        initViews()
+        setupNavigationDrawer()
+        setupMantraManager()
+        setupWebView(savedInstanceState)
+        setupBackNavigation()
+
+        // Initialize Smart Extension button UI state & View Mode (Phone View by default)
+        updateSmartButtonUi()
+        updateViewModeIcons(false)
+
+        // Detect Mantra MFS110 RD Service status seamlessly without forcing activity popups
+        mantraRDServiceManager.initStatus()
+        // Preload real Rewarded Ad so Smart Auto Clicker activation is instant
+        RewardedAdManager.loadAd(this)
+    }
+
+    private fun initViews() {
+        drawerLayout = findViewById(R.id.drawerLayout)
+        toolbar = findViewById(R.id.toolbar)
+        btnToolbarBill = findViewById(R.id.btnToolbarBill)
+        btnToolbarPhoneView = findViewById(R.id.btnToolbarPhoneView)
+        btnToolbarDesktopView = findViewById(R.id.btnToolbarDesktopView)
+        btnToolbarRefresh = findViewById(R.id.btnToolbarRefresh)
+        btnSmartExtension = findViewById(R.id.btnSmartExtension)
+        tvSmartBadge = findViewById(R.id.tvSmartBadge)
+        ivSmartIcon = findViewById(R.id.ivSmartIcon)
+        navigationView = findViewById(R.id.navigationView)
+        progressBar = findViewById(R.id.progressBar)
+        swipeRefreshLayout = findViewById(R.id.swipeRefreshLayout)
+        webView = findViewById(R.id.webView)
+        layoutError = findViewById(R.id.layoutError)
+        btnRetry = findViewById(R.id.btnRetry)
+
+        // Setup Toolbar Hamburger Menu Click
+        toolbar.setNavigationOnClickListener {
+            drawerLayout.openDrawer(GravityCompat.START)
+        }
+
+        // Bill Quick Action Button Click ("બિલ")
+        btnToolbarBill.setOnClickListener {
+            val billUrl = getString(R.string.bill_page_url)
+            webViewManager.loadUrl(billUrl)
+            Toast.makeText(this, getString(R.string.loading_bill_page), Toast.LENGTH_SHORT).show()
+        }
+
+        // Phone View Button Click (Default is Phone View)
+        btnToolbarPhoneView.setOnClickListener {
+            if (webViewManager.isDesktopMode()) {
+                webViewManager.setDesktopMode(false)
+                updateViewModeIcons(false)
+            }
+            Toast.makeText(this, getString(R.string.mode_phone_view_active), Toast.LENGTH_SHORT).show()
+        }
+
+        // Desktop View Button Click (Only when clicked, switch to Desktop View)
+        btnToolbarDesktopView.setOnClickListener {
+            if (!webViewManager.isDesktopMode()) {
+                webViewManager.setDesktopMode(true)
+                updateViewModeIcons(true)
+            }
+            Toast.makeText(this, getString(R.string.mode_desktop_view_active), Toast.LENGTH_SHORT).show()
+        }
+
+        // Toolbar Refresh Button Click
+        btnToolbarRefresh.setOnClickListener {
+            webViewManager.reload()
+            mantraRDServiceManager.initStatus()
+            Toast.makeText(this, getString(R.string.action_page_refresh), Toast.LENGTH_SHORT).show()
+        }
+
+        // Chrome Extension [Smart] Button Click
+        btnSmartExtension.setOnClickListener {
+            showSmartSettingsDialog()
+        }
+
+        // Retry button on error screen
+        btnRetry.setOnClickListener {
+            layoutError.visibility = View.GONE
+            swipeRefreshLayout.visibility = View.VISIBLE
+            webViewManager.reload()
+            mantraRDServiceManager.initStatus()
+        }
+
+        // Swipe-to-refresh listener
+        swipeRefreshLayout.setColorSchemeResources(
+            R.color.primary,
+            R.color.accent,
+            R.color.status_ready
+        )
+        swipeRefreshLayout.setOnRefreshListener {
+            webViewManager.reload()
+            mantraRDServiceManager.initStatus()
+        }
+    }
+
+    /**
+     * Shows the lightweight, fast Profile Credentials popup dialog.
+     */
+    private fun showProfileCredentialsDialog() {
+        val dialog = ProfileCredentialsDialog(profileCredentialsManager) {
+            webViewManager.autoFillProfileCredentials()
+        }
+        dialog.show(supportFragmentManager, "ProfileCredentialsDialog")
+    }
+
+    /**
+     * Updates visual state of Phone View vs Desktop View icons.
+     */
+    private fun updateViewModeIcons(isDesktop: Boolean) {
+        if (isDesktop) {
+            btnToolbarDesktopView.alpha = 1.0f
+            btnToolbarPhoneView.alpha = 0.5f
+        } else {
+            btnToolbarPhoneView.alpha = 1.0f
+            btnToolbarDesktopView.alpha = 0.5f
+        }
+    }
+
+    /**
+     * Updates the Toolbar [Smart] extension button style:
+     * Green when Master switch is ON, Red when Master switch is OFF.
+     */
+    private fun updateSmartButtonUi() {
+        val isMasterOn = smartSettingsManager.isMasterEnabled
+        if (isMasterOn) {
+            btnSmartExtension.setCardBackgroundColor(Color.parseColor("#16A34A"))
+            tvSmartBadge.text = getString(R.string.smart_status_on)
+            ivSmartIcon.imageTintList = ColorStateList.valueOf(Color.WHITE)
+        } else {
+            btnSmartExtension.setCardBackgroundColor(Color.parseColor("#DC2626"))
+            tvSmartBadge.text = getString(R.string.smart_status_off)
+            ivSmartIcon.imageTintList = ColorStateList.valueOf(Color.WHITE)
+        }
+    }
+
+    /**
+     * Displays the mobile-friendly BottomSheet containing Master and 13 individual feature switches.
+     */
+    private fun showSmartSettingsDialog() {
+        val sheet = SmartSettingsBottomSheet(smartSettingsManager) {
+            updateSmartButtonUi()
+            webViewManager.updateSmartSettings()
+        }
+        sheet.show(supportFragmentManager, "SmartSettingsBottomSheet")
+    }
+
+    private fun setupNavigationDrawer() {
+        val headerView = navigationView.getHeaderView(0)
+        if (headerView != null) {
+            tvNavHeaderStatus = headerView.findViewById(R.id.tvNavHeaderStatus)
+        }
+
+        navigationView.setNavigationItemSelectedListener { menuItem ->
+            when (menuItem.itemId) {
+                R.id.nav_home -> {
+                    val portalUrl = getString(R.string.portal_url)
+                    webViewManager.loadUrl(portalUrl)
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    true
+                }
+                R.id.nav_profile -> {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    showProfileCredentialsDialog()
+                    true
+                }
+                R.id.nav_refresh -> {
+                    webViewManager.reload()
+                    mantraRDServiceManager.initStatus()
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    true
+                }
+                R.id.nav_smart_settings -> {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    showSmartSettingsDialog()
+                    true
+                }
+                R.id.nav_mantra_status -> {
+                    val statusText = tvNavHeaderStatus?.text ?: getString(R.string.rd_status_ready)
+                    Toast.makeText(this, statusText, Toast.LENGTH_SHORT).show()
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    true
+                }
+                R.id.nav_open_mantra -> {
+                    openOrInstallMantraApp()
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    true
+                }
+                R.id.nav_clear_cache -> {
+                    webViewManager.clearCacheAndReload()
+                    Toast.makeText(this, getString(R.string.cache_cleared), Toast.LENGTH_SHORT).show()
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    true
+                }
+                R.id.nav_exit -> {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    finish()
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun setupMantraManager() {
+        mantraRDServiceManager = MantraRDServiceManager(this) { status, message ->
+            runOnUiThread {
+                updateStatusUi(status, message)
+            }
+        }
+    }
+
+    private fun setupWebView(savedInstanceState: Bundle?) {
+        webViewManager = WebViewManager(
+            activity = this,
+            webView = webView,
+            mantraManager = mantraRDServiceManager,
+            smartSettingsManager = smartSettingsManager,
+            profileCredentialsManager = profileCredentialsManager,
+            onPageLoadingChanged = { isLoading, progress ->
+                runOnUiThread {
+                    if (isLoading) {
+                        progressBar.visibility = View.VISIBLE
+                        progressBar.progress = progress
+                    } else {
+                        progressBar.visibility = View.GONE
+                        swipeRefreshLayout.isRefreshing = false
+                    }
+                }
+            },
+            onNetworkError = { isError, _ ->
+                runOnUiThread {
+                    if (isError) {
+                        swipeRefreshLayout.visibility = View.GONE
+                        layoutError.visibility = View.VISIBLE
+                    } else {
+                        layoutError.visibility = View.GONE
+                        swipeRefreshLayout.visibility = View.VISIBLE
+                    }
+                }
+            }
+        )
+
+        val restored = savedInstanceState != null && webViewManager.restoreState(savedInstanceState)
+        if (!restored) {
+            val defaultUrl = getString(R.string.default_efps_url)
+            webViewManager.loadUrl(defaultUrl)
+        }
+    }
+
+    /**
+     * Updates the status inside the Navigation Drawer header and menu.
+     */
+    private fun updateStatusUi(status: MantraRDServiceManager.Status, message: String) {
+        tvNavHeaderStatus?.text = message
+        val menuItem = navigationView.menu.findItem(R.id.nav_mantra_status)
+        menuItem?.title = message
+    }
+
+    /**
+     * Launches the installed Mantra MFS110 RD Service or redirects to Google Play Store to install it.
+     */
+    private fun openOrInstallMantraApp() {
+        val installedPkg = mantraRDServiceManager.getInstalledMantraPackage()
+        if (installedPkg != null) {
+            val launchIntent = packageManager.getLaunchIntentForPackage(installedPkg)
+            if (launchIntent != null) {
+                startActivity(launchIntent)
+                return
+            }
+        }
+
+        // Direct user to Google Play Store to install official Mantra MFS110 L1 RD Service
+        try {
+            startActivity(
+                Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("market://details?id=${MantraRDServiceManager.PKG_MANTRA_MFS110}")
+                )
+            )
+        } catch (_: Exception) {
+            startActivity(
+                Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse("https://play.google.com/store/apps/details?id=${MantraRDServiceManager.PKG_MANTRA_MFS110}")
+                )
+            )
+        }
+    }
+
+    /**
+     * Handles Android Back Navigation:
+     * 1. If Drawer is open, closes the drawer.
+     * 2. Navigates back in WebView history if possible.
+     * 3. Requires double-tap back to exit.
+     */
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                } else if (webViewManager.canGoBack()) {
+                    webViewManager.goBack()
+                } else {
+                    if (doubleBackToExitPressedOnce) {
+                        finish()
+                        return
+                    }
+
+                    doubleBackToExitPressedOnce = true
+                    Toast.makeText(
+                        this@EfpsSmartActivity,
+                        getString(R.string.exit_press_again),
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    exitHandler.postDelayed({
+                        doubleBackToExitPressedOnce = false
+                    }, 2000)
+                }
+            }
+        })
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::webViewManager.isInitialized) {
+            webViewManager.saveState(outState)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isFinishing) {
+            isEfpsSessionOpen = true
+        }
+        updateSmartButtonUi()
+        updateViewModeIcons(webViewManager.isDesktopMode())
+        // Seamlessly update status without interrupting user
+        mantraRDServiceManager.initStatus()
+    }
+
+    override fun finish() {
+        isEfpsSessionOpen = false
+        super.finish()
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) {
+            isEfpsSessionOpen = false
+        }
+        exitHandler.removeCallbacksAndMessages(null)
+        mantraRDServiceManager.onDestroy()
+        webViewManager.onDestroy()
+        super.onDestroy()
+    }
+}

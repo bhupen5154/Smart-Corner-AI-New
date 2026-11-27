@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <group android:id="@+id/group_portal" android:checkableBehavior="none">
+        <item
+            android:id="@+id/nav_home"
+            android:icon="@drawable/ic_home"
+            android:title="@string/nav_menu_home" />
+        <item
+            android:id="@+id/nav_profile"
+            android:icon="@drawable/ic_person"
+            android:title="@string/nav_menu_profile" />
+        <item
+            android:id="@+id/nav_refresh"
+            android:icon="@drawable/ic_refresh"
+            android:title="@string/nav_menu_refresh" />
+        <item
+            android:id="@+id/nav_smart_settings"
+            android:icon="@drawable/ic_bolt"
+            android:title="@string/nav_menu_smart_settings" />
+    </group>
+
+    <item android:title="@string/nav_section_mantra">
+        <menu>
+            <item
+                android:id="@+id/nav_mantra_status"
+                android:icon="@drawable/ic_fingerprint"
+                android:title="@string/nav_menu_mantra_status" />
+            <item
+                android:id="@+id/nav_open_mantra"
+                android:icon="@drawable/ic_fingerprint"
+                android:title="@string/nav_menu_open_mantra" />
+        </menu>
+    </item>
+
+    <item android:title="@string/nav_section_settings">
+        <menu>
+            <item
+                android:id="@+id/nav_clear_cache"
+                android:icon="@drawable/ic_clear"
+                android:title="@string/nav_menu_clear_cache" />
+            <item
+                android:id="@+id/nav_exit"
+                android:icon="@drawable/ic_exit"
+                android:title="@string/nav_menu_exit" />
+        </menu>
+    </item>
+</menu>

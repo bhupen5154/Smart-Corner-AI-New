@@ -64,6 +64,8 @@ class EnhancerViewModel(application: Application) : AndroidViewModel(application
 
     val themeMode: StateFlow<AppThemeMode> = repository.settingsRepository.themeMode
     val apiKey: StateFlow<String> = repository.settingsRepository.apiKey
+    val geminiApiKey: StateFlow<String> = repository.settingsRepository.geminiApiKey
+    val engineMode: StateFlow<com.example.data.model.EnhanceEngineMode> = repository.settingsRepository.engineMode
     val jpegQuality: StateFlow<Int> = repository.settingsRepository.jpegQuality
 
     private val _selectedFile = MutableStateFlow<File?>(null)
@@ -169,13 +171,16 @@ class EnhancerViewModel(application: Application) : AndroidViewModel(application
 
         enhancementJob?.cancel()
         enhancementJob = viewModelScope.launch {
+            val currentEngine = repository.settingsRepository.getEnhanceEngineMode()
+
             // Check if user selected built-in sample or explicitly forced demo
             if (_isSamplePhoto.value) {
-                processBuiltInSampleEnhancement(category)
+                processBuiltInSampleEnhancement(category, currentEngine)
             } else {
                 val result = repository.enhanceImage(
                     originalFile = fileToEnhance,
                     useDemoEngine = forceDemo,
+                    engineMode = currentEngine,
                     preDetectedCategory = category,
                     onStatusToast = { msg ->
                         viewModelScope.launch {
@@ -218,36 +223,48 @@ class EnhancerViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private suspend fun processBuiltInSampleEnhancement(category: ImageCategory) {
+    private suspend fun processBuiltInSampleEnhancement(
+        category: ImageCategory,
+        engineMode: com.example.data.model.EnhanceEngineMode
+    ) {
         val beforeFile = getSampleBeforeFile()
         val afterFile = getSampleAfterFile()
 
-        when (category) {
-            ImageCategory.FACE -> {
-                _processingState.value = _processingState.value.copy(progress = 0.15f, statusText = "Stage 1/2: Replicate CodeFormer Face Restoration...")
-                delay(600)
-                _processingState.value = _processingState.value.copy(progress = 0.45f, statusText = "Stage 1/2: Restoring eyes, lips & facial textures...")
-                delay(800)
-                _processingState.value = _processingState.value.copy(progress = 0.65f, statusText = "Stage 2/2: Gemini AI / Smart HD Super-Resolution Upscaling...")
-                delay(800)
-                _processingState.value = _processingState.value.copy(progress = 0.95f, statusText = "Stage 2/2: Finalizing 4K crystal-clear photo output...")
-                delay(400)
-            }
-            ImageCategory.DOCUMENT -> {
-                _processingState.value = _processingState.value.copy(progress = 0.20f, statusText = "Stage 1/1: Document Text & Layout Scanning...")
-                delay(600)
-                _processingState.value = _processingState.value.copy(progress = 0.60f, statusText = "Stage 1/1: Gemini AI / Smart HD Document Super-Resolution...")
-                delay(900)
-                _processingState.value = _processingState.value.copy(progress = 0.95f, statusText = "Stage 1/1: Deburring text lines & optimizing contrast...")
-                delay(400)
-            }
-            ImageCategory.NORMAL_PHOTO -> {
-                _processingState.value = _processingState.value.copy(progress = 0.20f, statusText = "Stage 1/1: Image Scene & Detail Scanning...")
-                delay(600)
-                _processingState.value = _processingState.value.copy(progress = 0.65f, statusText = "Stage 1/1: Gemini AI / Smart HD Deep Resolution Upscaling...")
-                delay(900)
-                _processingState.value = _processingState.value.copy(progress = 0.95f, statusText = "Stage 1/1: Polishing textures & detail synthesis...")
-                delay(400)
+        if (engineMode == com.example.data.model.EnhanceEngineMode.GEMINI_STUDIO_PRO) {
+            _processingState.value = _processingState.value.copy(progress = 0.20f, statusText = "Gemini Studio Pro: Calibrating studio lighting...")
+            delay(700)
+            _processingState.value = _processingState.value.copy(progress = 0.55f, statusText = "Gemini AI: Cleaning face & skin blemishes (Identity Preserved)...")
+            delay(900)
+            _processingState.value = _processingState.value.copy(progress = 0.85f, statusText = "Gemini AI: Clarifying eyes, lips & studio portrait depth...")
+            delay(700)
+        } else {
+            when (category) {
+                ImageCategory.FACE -> {
+                    _processingState.value = _processingState.value.copy(progress = 0.15f, statusText = "Stage 1/2: Replicate CodeFormer Face Restoration...")
+                    delay(600)
+                    _processingState.value = _processingState.value.copy(progress = 0.45f, statusText = "Stage 1/2: Restoring eyes, lips & facial textures...")
+                    delay(800)
+                    _processingState.value = _processingState.value.copy(progress = 0.65f, statusText = "Stage 2/2: Gemini AI / Smart HD Super-Resolution Upscaling...")
+                    delay(800)
+                    _processingState.value = _processingState.value.copy(progress = 0.95f, statusText = "Stage 2/2: Finalizing 4K crystal-clear photo output...")
+                    delay(400)
+                }
+                ImageCategory.DOCUMENT -> {
+                    _processingState.value = _processingState.value.copy(progress = 0.20f, statusText = "Stage 1/1: Document Text & Layout Scanning...")
+                    delay(600)
+                    _processingState.value = _processingState.value.copy(progress = 0.60f, statusText = "Stage 1/1: Gemini AI / Smart HD Document Super-Resolution...")
+                    delay(900)
+                    _processingState.value = _processingState.value.copy(progress = 0.95f, statusText = "Stage 1/1: Deburring text lines & optimizing contrast...")
+                    delay(400)
+                }
+                ImageCategory.NORMAL_PHOTO -> {
+                    _processingState.value = _processingState.value.copy(progress = 0.20f, statusText = "Stage 1/1: Image Scene & Detail Scanning...")
+                    delay(600)
+                    _processingState.value = _processingState.value.copy(progress = 0.65f, statusText = "Stage 1/1: Gemini AI / Smart HD Deep Resolution Upscaling...")
+                    delay(900)
+                    _processingState.value = _processingState.value.copy(progress = 0.95f, statusText = "Stage 1/1: Polishing textures & detail synthesis...")
+                    delay(400)
+                }
             }
         }
 
@@ -262,7 +279,7 @@ class EnhancerViewModel(application: Application) : AndroidViewModel(application
             enhancedWidth = 2048,
             enhancedHeight = 1536,
             fileSize = afterFile.length(),
-            provider = category.selectedModelText + " (Demo)"
+            provider = if (engineMode == com.example.data.model.EnhanceEngineMode.GEMINI_STUDIO_PRO) "Gemini Studio Pro AI (Demo)" else category.selectedModelText + " (Demo)"
         )
 
         val bytes = try { afterFile.readBytes() } catch (e: Exception) { null }
@@ -354,6 +371,17 @@ class EnhancerViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             _uiEvent.emit(UiEvent.ShowToast("Replicate API Token updated!"))
         }
+    }
+
+    fun updateGeminiApiKey(key: String) {
+        repository.settingsRepository.setGeminiApiKey(key)
+        viewModelScope.launch {
+            _uiEvent.emit(UiEvent.ShowToast("Google Gemini API Key updated!"))
+        }
+    }
+
+    fun updateEngineMode(mode: com.example.data.model.EnhanceEngineMode) {
+        repository.settingsRepository.setEnhanceEngineMode(mode)
     }
 
     fun updateThemeMode(mode: AppThemeMode) {
