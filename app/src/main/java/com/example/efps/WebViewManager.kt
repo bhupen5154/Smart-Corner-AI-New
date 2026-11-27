@@ -60,7 +60,8 @@ class WebViewManager(
             "Mozilla/5.0 (Linux; Android 10; K; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 
         private val LITE_REQUEST_HEADERS = mapOf(
-            "Save-Data" to "on"
+            "Save-Data" to "on",
+            "DPR" to "1"
         )
 
         // Valid 1x1 transparent GIF (43 bytes) to instantly short-circuit heavy decorative/3rd-party images
@@ -75,7 +76,7 @@ class WebViewManager(
             ".woff2", ".woff", ".ttf", ".otf", ".eot",
             ".mp4", ".m4v", ".webm", ".mkv", ".avi", ".mov", ".m3u8", ".ts",
             ".mp3", ".wav", ".ogg", ".aac", ".flac",
-            ".map", ".ico", ".swf", ".lottie"
+            ".map", ".ico", ".swf", ".lottie", ".webmanifest"
         )
 
         private val IMAGE_EXTENSIONS = listOf(
@@ -84,12 +85,14 @@ class WebViewManager(
 
         private val ESSENTIAL_IMAGE_KEYWORDS = listOf(
             "captcha", "otp", "qr", "barcode", "verify", "challenge",
-            "security", "mantra", "bill", "print", "receipt", "logo"
+            "security", "mantra", "thumb", "finger", "biometric", "bill", "print", "receipt"
         )
 
         private val DECORATIVE_IMAGE_KEYWORDS = listOf(
             "banner", "slider", "carousel", "hero", "wallpaper",
-            "background", "bg-", "promo", "ads/", "/ads", "avatar", "thumbnail", "poster"
+            "background", "bg-", "bg_", "promo", "ads/", "/ads", "avatar",
+            "thumbnail", "poster", "emblem", "photo", "gallery", "cover",
+            "splash", "loader", "spinner", "header", "footer", "flag", "social", "share"
         )
 
         private val BLOCKED_TRACKER_HOSTS = listOf(
@@ -98,6 +101,11 @@ class WebViewManager(
             "use.typekit.net",
             "use.fontawesome.com",
             "kit.fontawesome.com",
+            "maps.googleapis.com",
+            "maps.gstatic.com",
+            "youtube.com",
+            "youtu.be",
+            "ytimg.com",
             "doubleclick.net",
             "googlesyndication.com",
             "google-analytics.com",
@@ -107,6 +115,7 @@ class WebViewManager(
             "connect.facebook.net",
             "facebook.com",
             "platform.twitter.com",
+            "ads-twitter.com",
             "platform.linkedin.com",
             "hotjar.com",
             "clarity.ms",
@@ -114,10 +123,11 @@ class WebViewManager(
             "tawk.to",
             "crisp.chat",
             "onesignal.com",
+            "onesignal.",
             "sentry.io",
             "mixpanel.com",
             "segment.io",
-            "amplitude.com",
+            "amplitude.",
             "newrelic.com",
             "nr-data.net",
             "datadoghq.",
@@ -138,8 +148,18 @@ class WebViewManager(
             "openx.",
             "adnxs.",
             "mc.yandex.ru",
+            "yandex.ru",
+            "bat.bing.com",
+            "gravatar.com",
+            "lottiefiles.com",
+            "branch.io",
+            "appsflyer.com",
+            "adjust.com",
+            "bugsnag.com",
+            "rollbar.com",
             "snapchat.com",
             "tiktok.com",
+            "vk.com",
             "player.vimeo.com"
         )
     }
@@ -161,9 +181,11 @@ class WebViewManager(
     private fun configureWebView() {
         val settings = webView.settings
 
-        // Enable hardware acceleration layer & skip expensive overscroll overdraw
+        // Enable hardware acceleration layer & skip expensive overscroll/fading edge overdraw
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         webView.overScrollMode = View.OVER_SCROLL_NEVER
+        webView.isVerticalFadingEdgeEnabled = false
+        webView.isHorizontalFadingEdgeEnabled = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         }
@@ -231,6 +253,9 @@ class WebViewManager(
                 if (request == null || request.isForMainFrame) {
                     return super.shouldInterceptRequest(view, request)
                 }
+                if (!request.method.equals("GET", ignoreCase = true)) {
+                    return super.shouldInterceptRequest(view, request)
+                }
                 val rawUrl = request.url?.toString() ?: return super.shouldInterceptRequest(view, request)
                 val lowerUrl = rawUrl.lowercase()
 
@@ -239,7 +264,7 @@ class WebViewManager(
                     return super.shouldInterceptRequest(view, request)
                 }
 
-                // Block heavy third-party fonts, analytics, ads, and chat widgets on any website
+                // Block heavy third-party fonts, analytics, ads, maps, video, and chat widgets on any website
                 val host = request.url?.host?.lowercase() ?: ""
                 if (host.isNotEmpty() && BLOCKED_TRACKER_HOSTS.any { host.contains(it) }) {
                     return WebResourceResponse(
@@ -251,7 +276,10 @@ class WebViewManager(
 
                 // Strip query string to inspect clean file extension
                 val cleanPath = lowerUrl.substringBefore('?').substringBefore('#')
-                if (BLOCKED_EXTENSIONS.any { cleanPath.endsWith(it) }) {
+                if (BLOCKED_EXTENSIONS.any { cleanPath.endsWith(it) } ||
+                    cleanPath.contains("animate.min.css") ||
+                    cleanPath.contains("animate.css")
+                ) {
                     return WebResourceResponse(
                         "text/plain",
                         "utf-8",
@@ -259,7 +287,8 @@ class WebViewManager(
                     )
                 }
 
-                // Ultra-Lite Image Filter: block 3rd-party & heavy decorative images (never touch CAPTCHA/OTP/QR/Bill)
+                // Ultra-Lite Image Filter: block 3rd-party, decorative, and non-essential heavy images
+                // (never touch CAPTCHA/OTP/QR/Barcode/Biometric/Bill/Print/Receipt)
                 val isImageReq = IMAGE_EXTENSIONS.any { cleanPath.endsWith(it) } ||
                     request.requestHeaders["Accept"]?.lowercase()?.startsWith("image/") == true
                 if (isImageReq && !ESSENTIAL_IMAGE_KEYWORDS.any { lowerUrl.contains(it) }) {
@@ -267,7 +296,8 @@ class WebViewManager(
                     val isThirdParty = host.isNotEmpty() && mainHost.isNotEmpty() &&
                         host != mainHost && !host.endsWith(".$mainHost") && !mainHost.endsWith(".$host")
                     val isDecorative = DECORATIVE_IMAGE_KEYWORDS.any { lowerUrl.contains(it) }
-                    if (isThirdParty || isDecorative) {
+                    val isNonGovGeneralSite = mainHost.isNotEmpty() && !mainHost.contains("gujarat.gov.in")
+                    if (isThirdParty || isDecorative || isNonGovGeneralSite) {
                         return WebResourceResponse(
                             "image/gif",
                             null,
@@ -293,6 +323,13 @@ class WebViewManager(
                 injectViewportMode(view)
                 injectMantraRdBridge(view)
                 injectSmartClicker(view)
+            }
+
+            override fun onPageCommitVisible(view: WebView?, url: String?) {
+                super.onPageCommitVisible(view, url)
+                injectSpeedOptimizations(view)
+                injectViewportMode(view)
+                injectMantraRdBridge(view)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -475,9 +512,10 @@ class WebViewManager(
                                 backdrop-filter: none !important;
                                 -webkit-backdrop-filter: none !important;
                                 filter: none !important;
+                                will-change: auto !important;
                                 scroll-behavior: auto !important;
                             }
-                            body, header, footer, section, aside, nav, .hero, .banner, .carousel, .slider {
+                            body, header, footer, section, aside, nav, .hero, .banner, .carousel, .slider, .card, .panel, .jumbotron {
                                 background-image: none !important;
                             }
                             *, *::before, *::after {
@@ -486,75 +524,94 @@ class WebViewManager(
                                 transition: none !important;
                                 transition-duration: 0s !important;
                             }
-                            video, audio, iframe[src*="doubleclick"], iframe[src*="googlesyndication"], iframe[src*="youtube.com"], iframe[src*="vimeo.com"] {
+                            video, audio, source, track, iframe[src*="doubleclick"], iframe[src*="googlesyndication"], iframe[src*="youtube.com"], iframe[src*="vimeo.com"], iframe[src*="facebook.com"], iframe[src*="twitter.com"] {
                                 display: none !important;
                             }
                         `;
                         (document.head || document.documentElement).appendChild(style);
                     }
 
-                    // Remove non-essential font stylesheets, preloads, prefetches, and icons
-                    document.querySelectorAll('link[rel="prefetch"], link[rel="prerender"], link[rel="preload"], link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]').forEach((l) => {
-                        l.remove();
-                    });
-                    document.querySelectorAll('link[rel="stylesheet"]').forEach((l) => {
-                        const href = (l.getAttribute('href') || '').toLowerCase();
-                        if (href.includes('fonts.googleapis.com') || href.includes('fonts.gstatic.com') || href.includes('animate')) {
-                            l.remove();
-                        }
-                    });
+                    const applyLiteDomPass = () => {
+                        try {
+                            document.querySelectorAll('link[rel="prefetch"], link[rel="prerender"], link[rel="preload"], link[rel="dns-prefetch"], link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"], link[rel="manifest"]').forEach((l) => {
+                                l.remove();
+                            });
+                            document.querySelectorAll('link[rel="stylesheet"]').forEach((l) => {
+                                const href = (l.getAttribute('href') || '').toLowerCase();
+                                if (href.includes('fonts.googleapis.com') || href.includes('fonts.gstatic.com') || href.includes('animate')) {
+                                    l.remove();
+                                }
+                            });
+                            document.querySelectorAll('picture source').forEach((s) => s.remove());
 
-                    // Lite DOM pass: strip high-res srcset, enforce lazy low-priority loading, and downscale large non-essential images
-                    document.querySelectorAll('img, source').forEach((el) => {
-                        if (el.hasAttribute('srcset')) el.removeAttribute('srcset');
-                        if (el.hasAttribute('sizes')) el.removeAttribute('sizes');
-                        if (el.tagName === 'IMG') {
-                            const src = (el.getAttribute('src') || '').toLowerCase();
-                            const alt = (el.getAttribute('alt') || '').toLowerCase();
-                            const cls = (el.className || '').toString().toLowerCase();
-                            const isEssential = src.includes('captcha') || src.includes('otp') || src.includes('qr') ||
-                                src.includes('barcode') || src.includes('verify') || src.includes('bill') ||
-                                alt.includes('captcha') || cls.includes('captcha');
-                            if (!isEssential) {
-                                el.setAttribute('loading', 'lazy');
-                                el.setAttribute('decoding', 'async');
-                                try { el.fetchPriority = 'low'; } catch(e) {}
+                            document.querySelectorAll('img, source').forEach((el) => {
+                                if (el.hasAttribute('srcset')) el.removeAttribute('srcset');
+                                if (el.hasAttribute('sizes')) el.removeAttribute('sizes');
+                                if (el.tagName === 'IMG') {
+                                    const src = (el.getAttribute('src') || '').toLowerCase();
+                                    const alt = (el.getAttribute('alt') || '').toLowerCase();
+                                    const cls = (el.className || '').toString().toLowerCase();
+                                    const id = (el.id || '').toLowerCase();
+                                    const isEssential = src.includes('captcha') || src.includes('otp') || src.includes('qr') ||
+                                        src.includes('barcode') || src.includes('verify') || src.includes('bill') ||
+                                        src.includes('print') || src.includes('receipt') ||
+                                        alt.includes('captcha') || cls.includes('captcha') || id.includes('captcha');
+                                    if (!isEssential) {
+                                        el.setAttribute('loading', 'lazy');
+                                        el.setAttribute('decoding', 'async');
+                                        try { el.fetchPriority = 'low'; } catch(e) {}
 
-                                if (!el.dataset.efpsLiteDone) {
-                                    const downscaleImg = () => {
-                                        if (el.dataset.efpsLiteDone) return;
-                                        el.dataset.efpsLiteDone = '1';
-                                        try {
-                                            if (el.naturalWidth > 180 || el.naturalHeight > 180) {
-                                                const cw = Math.max(32, Math.floor(el.naturalWidth * 0.25));
-                                                const ch = Math.max(32, Math.floor(el.naturalHeight * 0.25));
-                                                const canvas = document.createElement('canvas');
-                                                canvas.width = cw;
-                                                canvas.height = ch;
-                                                const ctx = canvas.getContext('2d');
-                                                if (ctx) {
-                                                    ctx.imageSmoothingEnabled = false;
-                                                    ctx.drawImage(el, 0, 0, cw, ch);
-                                                    const lowRes = canvas.toDataURL('image/jpeg', 0.25);
-                                                    if (lowRes && lowRes.length > 32) {
-                                                        el.src = lowRes;
+                                        if (!el.dataset.efpsLiteDone) {
+                                            const downscaleImg = () => {
+                                                if (el.dataset.efpsLiteDone) return;
+                                                el.dataset.efpsLiteDone = '1';
+                                                try {
+                                                    if (el.naturalWidth > 80 || el.naturalHeight > 80) {
+                                                        const cw = Math.max(24, Math.floor(el.naturalWidth * 0.20));
+                                                        const ch = Math.max(24, Math.floor(el.naturalHeight * 0.20));
+                                                        const canvas = document.createElement('canvas');
+                                                        canvas.width = cw;
+                                                        canvas.height = ch;
+                                                        const ctx = canvas.getContext('2d');
+                                                        if (ctx) {
+                                                            ctx.imageSmoothingEnabled = false;
+                                                            ctx.drawImage(el, 0, 0, cw, ch);
+                                                            const lowRes = canvas.toDataURL('image/jpeg', 0.15);
+                                                            if (lowRes && lowRes.length > 32) {
+                                                                el.src = lowRes;
+                                                            }
+                                                        }
                                                     }
-                                                }
+                                                } catch(e) {}
+                                            };
+                                            if (el.complete && el.naturalWidth > 0) {
+                                                downscaleImg();
+                                            } else {
+                                                el.addEventListener('load', downscaleImg, { once: true });
                                             }
-                                        } catch(e) {}
-                                    };
-                                    if (el.complete && el.naturalWidth > 0) {
-                                        downscaleImg();
-                                    } else {
-                                        el.addEventListener('load', downscaleImg, { once: true });
+                                        }
                                     }
                                 }
-                            }
-                        }
-                    });
-                    document.querySelectorAll('video, audio').forEach((m) => {
-                        try { m.preload = 'none'; m.pause(); m.removeAttribute('src'); } catch(e) {}
-                    });
+                            });
+                            document.querySelectorAll('video, audio').forEach((m) => {
+                                try { m.preload = 'none'; m.pause(); m.removeAttribute('src'); } catch(e) {}
+                            });
+                        } catch(e) {}
+                    };
+
+                    applyLiteDomPass();
+
+                    if (!window._efps_speed_observer && window.MutationObserver) {
+                        let speedTimer = null;
+                        window._efps_speed_observer = new MutationObserver(() => {
+                            if (speedTimer) clearTimeout(speedTimer);
+                            speedTimer = setTimeout(applyLiteDomPass, 250);
+                        });
+                        window._efps_speed_observer.observe(document.documentElement || document.body, {
+                            childList: true,
+                            subtree: true
+                        });
+                    }
                 } catch(e) {}
             })();
         """.trimIndent()

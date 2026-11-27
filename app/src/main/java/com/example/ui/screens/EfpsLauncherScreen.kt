@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.webkit.CookieManager
+import android.webkit.WebSettings
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -57,6 +58,7 @@ fun EfpsLauncherScreen(
         withContext(Dispatchers.IO) {
             runCatching { InetAddress.getAllByName("efps.gujarat.gov.in") }
             runCatching { CookieManager.getInstance() }
+            runCatching { WebSettings.getDefaultUserAgent(context) }
         }
     }
 

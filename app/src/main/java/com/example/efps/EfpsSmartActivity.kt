@@ -93,8 +93,12 @@ class EfpsSmartActivity : AppCompatActivity() {
 
         // Detect Mantra MFS110 RD Service status seamlessly without forcing activity popups
         mantraRDServiceManager.initStatus()
-        // Preload real Rewarded Ad so Smart Auto Clicker activation is instant
-        RewardedAdManager.loadAd(this)
+        // Preload real Rewarded Ad after initial page request starts so slow networks prioritize WebView
+        exitHandler.postDelayed({
+            if (!isFinishing && !RewardedAdManager.isAdLoaded()) {
+                RewardedAdManager.loadAd(this)
+            }
+        }, 2500L)
     }
 
     private fun initViews() {
