@@ -44,37 +44,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Chat
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Compare
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Print
-import androidx.compose.material.icons.filled.School
-import androidx.compose.material.icons.filled.StarRate
-import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.filled.WorkspacePremium
-import androidx.compose.material.icons.filled.LocalShipping
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Spa
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ThumbUp
+import com.example.ui.icons.AppIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -745,7 +721,7 @@ private fun StudioTopAppBar(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.WorkspacePremium,
+                    imageVector = AppIcons.WorkspacePremium,
                     contentDescription = "Premium",
                     tint = Color(0xFFFFC107),
                     modifier = Modifier.size(15.dp)
@@ -782,9 +758,9 @@ private fun StudioBottomNavigation(
         ) {
             val navItems = listOf(
                 Triple("Home", Icons.Default.Home, 0),
-                Triple("AI Tools", Icons.Default.AutoAwesome, 1),
-                Triple("History", Icons.Default.History, 2),
-                Triple("My Files", Icons.Default.Folder, 3),
+                Triple("AI Tools", AppIcons.AutoAwesome, 1),
+                Triple("History", AppIcons.History, 2),
+                Triple("My Files", AppIcons.Folder, 3),
                 Triple("Settings", Icons.Default.Settings, 4)
             )
 
@@ -915,8 +891,8 @@ private fun StudioNavigationDrawerContent(
                 Triple("Home", Icons.Default.Home, onHomeClick),
                 Triple("About Me", Icons.Default.Info) { onItemClick("About Me") },
                 Triple("Contact Us", Icons.Default.Email) { onItemClick("Contact Us") },
-                Triple("My YouTube", Icons.Default.PlayCircle) { onItemClick("My YouTube") },
-                Triple("Remove Ads", Icons.Default.StarRate) { onItemClick("Remove Ads") },
+                Triple("My YouTube", AppIcons.PlayCircle) { onItemClick("My YouTube") },
+                Triple("Remove Ads", AppIcons.StarRate) { onItemClick("Remove Ads") },
                 Triple("Rate Us", Icons.Default.ThumbUp) { onItemClick("Rate Us") }
             )
 
@@ -976,14 +952,14 @@ private fun StudioNavigationDrawerContent(
                 SocialIconButton(
                     label = "Instagram",
                     bgGradient = listOf(Color(0xFF833AB4), Color(0xFFFD1D1D), Color(0xFFFCB045)),
-                    icon = Icons.Default.CameraAlt,
+                    icon = AppIcons.CameraAlt,
                     onClick = { onItemClick("Instagram") }
                 )
 
                 SocialIconButton(
                     label = "YouTube",
                     bgGradient = listOf(Color(0xFFEF4444), Color(0xFFDC2626)),
-                    icon = Icons.Default.PlayCircle,
+                    icon = AppIcons.PlayCircle,
                     onClick = { onItemClick("YouTube") }
                 )
 
@@ -997,7 +973,7 @@ private fun StudioNavigationDrawerContent(
                 SocialIconButton(
                     label = "WhatsApp",
                     bgGradient = listOf(Color(0xFF16A34A), Color(0xFF15803D)),
-                    icon = Icons.Default.Chat,
+                    icon = AppIcons.Chat,
                     onClick = { onItemClick("WhatsApp") }
                 )
             }

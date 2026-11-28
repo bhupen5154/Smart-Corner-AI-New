@@ -38,21 +38,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AddPhotoAlternate
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Flip
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.RotateLeft
-import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.filled.Share
+import com.example.ui.icons.AppIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -308,7 +299,7 @@ private fun TopAppBarSection(
         TextButton(onClick = onHelpClick) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Filled.HelpOutline,
+                    imageVector = AppIcons.HelpOutline,
                     contentDescription = "Help",
                     tint = Color.White.copy(alpha = 0.9f),
                     modifier = Modifier.size(16.dp)
@@ -359,7 +350,7 @@ private fun UploadSourceSection(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.AddPhotoAlternate,
+                            imageVector = AppIcons.AddPhotoAlternate,
                             contentDescription = "Select Photo",
                             tint = Color.White,
                             modifier = Modifier.size(18.dp)
@@ -413,7 +404,7 @@ private fun UploadSourceSection(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.PhotoCamera,
+                            imageVector = AppIcons.PhotoCamera,
                             contentDescription = "Open Camera",
                             tint = Color.White,
                             modifier = Modifier.size(18.dp)
@@ -456,7 +447,7 @@ private fun EmptyStatePlaceholderCard() {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(
-                imageVector = Icons.Filled.AutoAwesome,
+                imageVector = AppIcons.AutoAwesome,
                 contentDescription = "Studio Ready",
                 tint = AccentPurpleGlow,
                 modifier = Modifier.size(48.dp)
@@ -550,12 +541,7 @@ private fun CropAndRightOptionsSection(
                         Image(
                             bitmap = uiState.finalRenderedBitmap.asImageBitmap(),
                             contentDescription = "Cropped Preview",
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = if (uiState.flipHorizontal) -1f else 1f
-                                    scaleY = if (uiState.flipVertical) -1f else 1f
-                                }
+                            modifier = Modifier.fillMaxSize()
                         )
 
                         // Fixed Crop Frame Guidelines Overlay
@@ -640,7 +626,7 @@ private fun CropAndRightOptionsSection(
                                 leadingComposable = {
                                     if (isOriginal) {
                                         Icon(
-                                            imageVector = Icons.Filled.AddPhotoAlternate,
+                                            imageVector = AppIcons.AddPhotoAlternate,
                                             contentDescription = null,
                                             tint = Color.White,
                                             modifier = Modifier.size(16.dp)
@@ -675,7 +661,7 @@ private fun CropAndRightOptionsSection(
                                     text = { Text("Original Photo", color = Color.White, fontSize = 12.sp) },
                                     leadingIcon = {
                                         Icon(
-                                            imageVector = Icons.Filled.AddPhotoAlternate,
+                                            imageVector = AppIcons.AddPhotoAlternate,
                                             contentDescription = null,
                                             tint = Color.White,
                                             modifier = Modifier.size(16.dp)
@@ -860,28 +846,28 @@ private fun CropAndRightOptionsSection(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             HorizontalToolButton(
-                icon = Icons.Filled.Crop,
+                icon = AppIcons.Crop,
                 label = "Crop",
                 isSelected = true,
                 onClick = onCropClick,
                 modifier = Modifier.weight(1f)
             )
             HorizontalToolButton(
-                icon = Icons.Filled.RotateRight,
+                icon = AppIcons.RotateRight,
                 label = "Rotate",
                 isSelected = false,
                 onClick = { viewModel.rotateRight() },
                 modifier = Modifier.weight(1f)
             )
             HorizontalToolButton(
-                icon = Icons.Filled.Flip,
+                icon = AppIcons.Flip,
                 label = "Flip",
                 isSelected = false,
                 onClick = { viewModel.toggleFlipHorizontal() },
                 modifier = Modifier.weight(1f)
             )
             HorizontalToolButton(
-                icon = Icons.Filled.AutoAwesome,
+                icon = AppIcons.AutoAwesome,
                 label = "Auto",
                 isSelected = false,
                 onClick = { viewModel.autoCrop() },
@@ -927,7 +913,7 @@ private fun PassportSizeOptionCard(
         ) {
             if (isCustom) {
                 Icon(
-                    imageVector = Icons.Filled.Crop,
+                    imageVector = AppIcons.Crop,
                     contentDescription = "Custom",
                     tint = Color.White,
                     modifier = Modifier.size(16.dp)
@@ -1703,7 +1689,7 @@ private fun ExportActionButtonsSection(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Filled.Download,
+                        imageVector = AppIcons.Download,
                         contentDescription = "Save Photo",
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
@@ -1760,7 +1746,7 @@ private fun ExportActionButtonsSection(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Filled.Print,
+                    imageVector = AppIcons.Print,
                     contentDescription = "Print Photo",
                     tint = AccentPurpleGlow,
                     modifier = Modifier.size(16.dp)

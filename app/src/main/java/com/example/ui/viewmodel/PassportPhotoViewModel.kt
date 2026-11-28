@@ -14,6 +14,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -24,8 +25,8 @@ import androidx.print.PrintHelper
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
-import com.google.mlkit.vision.segmentation.Segmentation
-import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -91,18 +92,18 @@ data class PassportPhotoUiState(
     val borderOption: PassportBorderOption = PassportBorderOption.BLACK,
     val customBorderColorHex: Int = Color.parseColor("#374151"),
     val borderThicknessDp: Float = 1.5f,
-    val photoFinish: PhotoFinish = PhotoFinish.STUDIO,
+    val photoFinish: PhotoFinish = PhotoFinish.GLOSSY,
     val zoomScale: Float = 1.0f,
     val panOffsetX: Float = 0f,
     val panOffsetY: Float = 0f,
     val rotationDegrees: Float = 0f,
     val flipHorizontal: Boolean = false,
     val flipVertical: Boolean = false,
-    // Checkboxes
-    val autoEnhanceFace: Boolean = true,
+    // Checkboxes — keep enhancements OFF by default so original quality & colors stay untouched
+    val autoEnhanceFace: Boolean = false,
     val sharpenPhoto: Boolean = false,
-    val brightnessAutoFix: Boolean = true,
-    val contrastAutoFix: Boolean = true,
+    val brightnessAutoFix: Boolean = false,
+    val contrastAutoFix: Boolean = false,
     val removeBackground: Boolean = false,
     val keepOriginalBackground: Boolean = true,
     val centerFaceAutomatically: Boolean = true
@@ -121,8 +122,22 @@ class PassportPhotoViewModel : ViewModel() {
     private val _uiEvent = MutableSharedFlow<PassportUiEvent>()
     val uiEvent: SharedFlow<PassportUiEvent> = _uiEvent.asSharedFlow()
 
+    private val subjectSegmenter by lazy {
+        val options = SubjectSegmenterOptions.Builder()
+            .enableForegroundConfidenceMask()
+            .build()
+        SubjectSegmentation.getClient(options)
+    }
+
     init {
         loadDefaultSamplePortrait()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        try {
+            subjectSegmenter.close()
+        } catch (_: Exception) {}
     }
 
     private fun loadDefaultSamplePortrait() {
@@ -267,7 +282,8 @@ class PassportPhotoViewModel : ViewModel() {
             )
 
             val loadedBitmap = withContext(Dispatchers.IO) {
-                com.example.utils.BitmapUtils.decodeSampledBitmapFromUri(context, uri, 2048, 2048)
+                val decoded = com.example.utils.BitmapUtils.decodeSampledBitmapFromUri(context, uri, 3072, 3072)
+                if (decoded != null) applyExifOrientation(context, uri, decoded) else null
             }
 
             if (loadedBitmap == null) {
@@ -337,6 +353,11 @@ class PassportPhotoViewModel : ViewModel() {
                         statusMessage = "Aligned to passport size frame."
                     )
                     reprocessImage()
+                }
+                .addOnCompleteListener {
+                    try {
+                        detector.close()
+                    } catch (_: Exception) {}
                 }
         }
     }
@@ -539,53 +560,66 @@ class PassportPhotoViewModel : ViewModel() {
 
     private suspend fun performBackgroundRemoval(src: Bitmap, state: PassportPhotoUiState): Bitmap {
         return try {
-            val segmenter = Segmentation.getClient(
-                SelfieSegmenterOptions.Builder()
-                    .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
-                    .build()
-            )
             val inputImage = InputImage.fromBitmap(src, 0)
 
             val maskResult = kotlin.coroutines.suspendCoroutine<Bitmap?> { continuation ->
-                segmenter.process(inputImage)
-                    .addOnSuccessListener { mask ->
-                        val buffer = mask.buffer
-                        val maskWidth = mask.width
-                        val maskHeight = mask.height
+                subjectSegmenter.process(inputImage)
+                    .addOnSuccessListener { result ->
+                        val buffer = result.foregroundConfidenceMask
+                        if (buffer == null) {
+                            continuation.resumeWith(Result.success(null))
+                            return@addOnSuccessListener
+                        }
 
                         val resultBitmap = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
-                        val canvas = Canvas(resultBitmap)
 
-                        // Fill background with chosen background color
-                        val bgPaint = Paint().apply {
-                            color = when (state.selectedBgColor) {
-                                PassportBgColor.WHITE -> Color.WHITE
-                                PassportBgColor.BLUE -> Color.parseColor("#1D4ED8")
-                                PassportBgColor.LIGHT_GRAY -> Color.parseColor("#E5E7EB")
-                                PassportBgColor.RED -> Color.parseColor("#DC2626")
-                                PassportBgColor.TRANSPARENT -> Color.TRANSPARENT
-                                PassportBgColor.CUSTOM -> state.customBgColorHex
-                            }
-                            style = Paint.Style.FILL
+                        val bgColor = when (state.selectedBgColor) {
+                            PassportBgColor.WHITE -> Color.WHITE
+                            PassportBgColor.BLUE -> Color.parseColor("#1D4ED8")
+                            PassportBgColor.LIGHT_GRAY -> Color.parseColor("#E5E7EB")
+                            PassportBgColor.RED -> Color.parseColor("#DC2626")
+                            PassportBgColor.TRANSPARENT -> Color.TRANSPARENT
+                            PassportBgColor.CUSTOM -> state.customBgColorHex
                         }
-                        canvas.drawRect(0f, 0f, src.width.toFloat(), src.height.toFloat(), bgPaint)
 
-                        // Draw segmented subject
-                        val srcPixels = IntArray(src.width * src.height)
+                        val totalPixels = src.width * src.height
+                        val srcPixels = IntArray(totalPixels)
                         src.getPixels(srcPixels, 0, src.width, 0, 0, src.width, src.height)
 
+                        val bgR = Color.red(bgColor)
+                        val bgG = Color.green(bgColor)
+                        val bgB = Color.blue(bgColor)
+                        val bgA = Color.alpha(bgColor)
+
                         buffer.rewind()
-                        val transparentPixels = IntArray(src.width * src.height)
-                        for (i in 0 until src.width * src.height) {
-                            val confidence = buffer.float
-                            if (confidence > 0.4f) {
-                                transparentPixels[i] = srcPixels[i]
-                            } else {
-                                transparentPixels[i] = bgPaint.color
+                        val limit = minOf(totalPixels, buffer.remaining())
+                        val outPixels = IntArray(totalPixels)
+                        for (i in 0 until limit) {
+                            val confidence = buffer.get()
+                            when {
+                                confidence >= 0.70f -> outPixels[i] = srcPixels[i]
+                                confidence <= 0.25f -> outPixels[i] = bgColor
+                                else -> {
+                                    val fgAlpha = ((confidence - 0.25f) / 0.45f).coerceIn(0f, 1f)
+                                    val invAlpha = 1f - fgAlpha
+                                    val sp = srcPixels[i]
+                                    if (bgA == 0) {
+                                        val outAlpha = (Color.alpha(sp) * fgAlpha).toInt().coerceIn(0, 255)
+                                        outPixels[i] = Color.argb(outAlpha, Color.red(sp), Color.green(sp), Color.blue(sp))
+                                    } else {
+                                        val r = (Color.red(sp) * fgAlpha + bgR * invAlpha).toInt().coerceIn(0, 255)
+                                        val g = (Color.green(sp) * fgAlpha + bgG * invAlpha).toInt().coerceIn(0, 255)
+                                        val b = (Color.blue(sp) * fgAlpha + bgB * invAlpha).toInt().coerceIn(0, 255)
+                                        outPixels[i] = Color.argb(255, r, g, b)
+                                    }
+                                }
                             }
                         }
+                        for (i in limit until totalPixels) {
+                            outPixels[i] = bgColor
+                        }
 
-                        resultBitmap.setPixels(transparentPixels, 0, src.width, 0, 0, src.width, src.height)
+                        resultBitmap.setPixels(outPixels, 0, src.width, 0, 0, src.width, src.height)
                         continuation.resumeWith(Result.success(resultBitmap))
                     }
                     .addOnFailureListener {
@@ -608,15 +642,15 @@ class PassportPhotoViewModel : ViewModel() {
             else -> 35f / 45f
         }
 
-        // Calculate Passport output resolution (300 DPI)
-        val targetWidthPx = 413
+        // Render high-resolution passport output (~600-870 DPI equivalent) to preserve original sharpness
+        val targetWidthPx = 1200
         val targetHeightPx = (targetWidthPx / targetAspectRatio).toInt().coerceAtLeast(1)
 
         val output = Bitmap.createBitmap(targetWidthPx, targetHeightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
 
-        // Draw background if background color is set and not transparent
-        if (state.selectedBgColor != PassportBgColor.TRANSPARENT) {
+        // Draw background only if background color is explicitly active and not transparent
+        if (state.removeBackground && state.selectedBgColor != PassportBgColor.TRANSPARENT) {
             val bgPaint = Paint().apply {
                 color = when (state.selectedBgColor) {
                     PassportBgColor.WHITE -> Color.WHITE
@@ -629,6 +663,9 @@ class PassportPhotoViewModel : ViewModel() {
                 style = Paint.Style.FILL
             }
             canvas.drawRect(0f, 0f, targetWidthPx.toFloat(), targetHeightPx.toFloat(), bgPaint)
+        } else if (!state.removeBackground) {
+            // Clean white backing for any edge padding if zoomed out
+            canvas.drawColor(Color.WHITE)
         }
 
         // Calculate crop bounds
@@ -680,41 +717,49 @@ class PassportPhotoViewModel : ViewModel() {
             cropRect.centerY() + zoomedCropHeight / 2f
         )
 
-        // Draw cropped & transformed source image onto target canvas
+        // Draw cropped & transformed source image onto target canvas without losing rotation/flip
         val matrix = Matrix()
-        val srcRectF = RectF(0f, 0f, src.width.toFloat(), src.height.toFloat())
-
-        if (state.rotationDegrees != 0f) {
-            matrix.postRotate(state.rotationDegrees, srcRectF.centerX(), srcRectF.centerY())
+        val dstRect = RectF(0f, 0f, targetWidthPx.toFloat(), targetHeightPx.toFloat())
+        if (state.rotationDegrees == 0f && !state.flipHorizontal && !state.flipVertical) {
+            matrix.setRectToRect(zoomedCropRect, dstRect, Matrix.ScaleToFit.FILL)
+        } else {
+            matrix.postTranslate(-zoomedCropRect.centerX(), -zoomedCropRect.centerY())
+            if (state.rotationDegrees != 0f) {
+                matrix.postRotate(state.rotationDegrees)
+            }
+            if (state.flipHorizontal || state.flipVertical) {
+                matrix.postScale(
+                    if (state.flipHorizontal) -1f else 1f,
+                    if (state.flipVertical) -1f else 1f
+                )
+            }
+            val scaleX = targetWidthPx.toFloat() / zoomedCropRect.width().coerceAtLeast(1f)
+            val scaleY = targetHeightPx.toFloat() / zoomedCropRect.height().coerceAtLeast(1f)
+            matrix.postScale(scaleX, scaleY)
+            matrix.postTranslate(targetWidthPx / 2f, targetHeightPx / 2f)
         }
 
-        if (state.flipHorizontal || state.flipVertical) {
-            val sx = if (state.flipHorizontal) -1f else 1f
-            val sy = if (state.flipVertical) -1f else 1f
-            matrix.postScale(sx, sy, srcRectF.centerX(), srcRectF.centerY())
-        }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
 
-        matrix.setRectToRect(zoomedCropRect, RectF(0f, 0f, targetWidthPx.toFloat(), targetHeightPx.toFloat()), Matrix.ScaleToFit.FILL)
-
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-
-        // Apply Color Fixes (Brightness, Contrast, Auto Enhance)
+        // Apply gentle, color-accurate fixes ONLY when explicitly enabled by the user
         if (state.brightnessAutoFix || state.contrastAutoFix || state.autoEnhanceFace) {
             val cm = ColorMatrix()
             var brightness = 0f
             var contrast = 1f
 
-            if (state.brightnessAutoFix) brightness += 12f
-            if (state.contrastAutoFix) contrast *= 1.1f
+            if (state.brightnessAutoFix) brightness += 6f
+            if (state.contrastAutoFix) contrast *= 1.05f
             if (state.autoEnhanceFace) {
-                brightness += 8f
-                contrast *= 1.05f
+                brightness += 4f
+                contrast *= 1.04f
             }
 
+            // Pivot contrast around mid-gray (128) so highlights & skin tones don't clip or shift
+            val translate = 128f * (1f - contrast) + brightness
             cm.set(floatArrayOf(
-                contrast, 0f, 0f, 0f, brightness,
-                0f, contrast, 0f, 0f, brightness,
-                0f, 0f, contrast, 0f, brightness,
+                contrast, 0f, 0f, 0f, translate,
+                0f, contrast, 0f, 0f, translate,
+                0f, 0f, contrast, 0f, translate,
                 0f, 0f, 0f, 1f, 0f
             ))
             paint.colorFilter = ColorMatrixColorFilter(cm)
@@ -722,16 +767,7 @@ class PassportPhotoViewModel : ViewModel() {
 
         canvas.drawBitmap(src, matrix, paint)
 
-        // Apply Finish effects (Studio Finish vs Glossy vs Matte)
-        if (state.photoFinish == PhotoFinish.STUDIO) {
-            val studioPaint = Paint().apply {
-                color = Color.argb(15, 255, 255, 255)
-                style = Paint.Style.FILL
-            }
-            canvas.drawRect(0f, 0f, targetWidthPx.toFloat(), targetHeightPx.toFloat(), studioPaint)
-        }
-
-        // Draw Border if specified
+        // Draw Border if specified (scaled cleanly to 1200px output resolution)
         if (state.borderOption != PassportBorderOption.NONE) {
             val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = when (state.borderOption) {
@@ -741,7 +777,7 @@ class PassportPhotoViewModel : ViewModel() {
                     PassportBorderOption.NONE -> Color.TRANSPARENT
                 }
                 style = Paint.Style.STROKE
-                strokeWidth = state.borderThicknessDp * 3f
+                strokeWidth = state.borderThicknessDp * (targetWidthPx / 140f)
             }
             val halfStroke = borderPaint.strokeWidth / 2f
             canvas.drawRect(
@@ -911,5 +947,40 @@ class PassportPhotoViewModel : ViewModel() {
     fun reset() {
         _uiState.value = PassportPhotoUiState(borderOption = PassportBorderOption.BLACK)
         loadDefaultSamplePortrait()
+    }
+
+    private fun applyExifOrientation(context: Context, uri: Uri, bitmap: Bitmap): Bitmap {
+        return try {
+            val orientation = context.contentResolver.openInputStream(uri)?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+
+            val matrix = Matrix()
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    matrix.postRotate(90f)
+                    matrix.postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    matrix.postRotate(270f)
+                    matrix.postScale(-1f, 1f)
+                }
+                else -> return bitmap
+            }
+
+            val oriented = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            if (oriented != bitmap) bitmap.recycle()
+            oriented
+        } catch (_: Exception) {
+            bitmap
+        }
     }
 }

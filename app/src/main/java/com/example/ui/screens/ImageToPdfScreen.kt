@@ -40,38 +40,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowLeft
-import androidx.compose.material.icons.automirrored.filled.ArrowRight
-import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.AddPhotoAlternate
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Crop
-import androidx.compose.material.icons.filled.CropRotate
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.GridOff
-import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.RotateLeft
-import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOut
+import com.example.ui.icons.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -229,7 +205,7 @@ fun ImageToPdfScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.AddPhotoAlternate,
+                            imageVector = AppIcons.AddPhotoAlternate,
                             contentDescription = "Select Images",
                             modifier = Modifier.size(16.dp)
                         )
@@ -300,7 +276,7 @@ fun ImageToPdfScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Download,
+                            imageVector = AppIcons.Download,
                             contentDescription = "Save PDF",
                             modifier = Modifier.size(18.dp)
                         )
@@ -459,7 +435,7 @@ fun ImageToPdfScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Default.OpenInNew, contentDescription = "Open", modifier = Modifier.size(14.dp))
+                                Icon(AppIcons.OpenInNew, contentDescription = "Open", modifier = Modifier.size(14.dp))
                                 Text("Open", fontSize = 12.sp)
                             }
                         }
@@ -575,7 +551,7 @@ private fun ImageToPdfCompactTopBar(
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onHelpClick, modifier = Modifier.size(36.dp)) {
                 Icon(
-                    imageVector = Icons.Default.HelpOutline,
+                    imageVector = AppIcons.HelpOutline,
                     contentDescription = "Help",
                     tint = Color.White,
                     modifier = Modifier.size(20.dp)
@@ -625,7 +601,7 @@ private fun DraggableThumbnailList(
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.SwapHoriz,
+                    imageVector = AppIcons.SwapHoriz,
                     contentDescription = null,
                     tint = AccentOrange,
                     modifier = Modifier.size(12.dp)
@@ -782,7 +758,7 @@ private fun MiniImageThumbnail(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.DragHandle,
+                    imageVector = AppIcons.DragHandle,
                     contentDescription = "Drag Handle",
                     tint = if (isDragging) AccentOrange else Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.size(10.dp)
@@ -886,7 +862,7 @@ private fun CompactPreviewAndFilterCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.PictureAsPdf,
+                            imageVector = AppIcons.PictureAsPdf,
                             contentDescription = "No images",
                             tint = Color(0xFF475569),
                             modifier = Modifier.size(20.dp)
@@ -984,7 +960,7 @@ private fun CompactPreviewAndFilterCard(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Crop,
+                                imageVector = AppIcons.Crop,
                                 contentDescription = "Crop Page",
                                 modifier = Modifier.size(13.dp),
                                 tint = AccentOrange
@@ -1018,7 +994,7 @@ private fun CompactPreviewAndFilterCard(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Tune,
+                                imageVector = AppIcons.Tune,
                                 contentDescription = "Adjust",
                                 modifier = Modifier.size(13.dp),
                                 tint = if (isAdjustVisible) Color.White else Color(0xFF94A3B8)
@@ -1398,7 +1374,7 @@ private fun SaveConfirmationDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(Icons.Default.Download, contentDescription = "Save", modifier = Modifier.size(14.dp))
+                            Icon(AppIcons.Download, contentDescription = "Save", modifier = Modifier.size(14.dp))
                             Text("Save", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
@@ -1871,7 +1847,7 @@ private fun DegreeRotationRuler(
                 modifier = Modifier.size(36.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.RotateLeft,
+                    imageVector = AppIcons.RotateLeft,
                     contentDescription = "Rotate 90",
                     tint = Color.White,
                     modifier = Modifier.size(20.dp)
@@ -1936,7 +1912,7 @@ private fun DegreeRotationRuler(
                 modifier = Modifier.size(36.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.CropRotate,
+                    imageVector = AppIcons.CropRotate,
                     contentDescription = "Auto Fit Frame",
                     tint = Color.White,
                     modifier = Modifier.size(20.dp)
@@ -2091,7 +2067,7 @@ fun CropPageDialog(
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.Undo,
+                                AppIcons.Undo,
                                 contentDescription = "Undo",
                                 tint = if (historyIndex > 0) Color.White else Color(0xFF475569),
                                 modifier = Modifier.size(18.dp)
@@ -2104,7 +2080,7 @@ fun CropPageDialog(
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Filled.Redo,
+                                AppIcons.Redo,
                                 contentDescription = "Redo",
                                 tint = if (historyIndex < history.size - 1) Color.White else Color(0xFF475569),
                                 modifier = Modifier.size(18.dp)
@@ -2288,7 +2264,7 @@ fun CropPageDialog(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Crop,
+                                        imageVector = AppIcons.Crop,
                                         contentDescription = aspect,
                                         tint = if (isSelected) Color(0xFF60A5FA) else Color(0xFF94A3B8),
                                         modifier = Modifier.size(14.dp)

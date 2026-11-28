@@ -36,14 +36,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Percent
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PinDrop
-import androidx.compose.material.icons.filled.ShowChart
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Timeline
+import com.example.ui.icons.AppIcons
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -486,7 +481,7 @@ fun CalculatorCustomIcon(iconType: String) {
             }
         }
         "sip" -> {
-            Icon(imageVector = Icons.Default.ShowChart, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
+            Icon(imageVector = AppIcons.ShowChart, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
         }
         "emi" -> {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -502,13 +497,13 @@ fun CalculatorCustomIcon(iconType: String) {
             Text(text = "₹", color = tint, fontSize = 22.sp, fontWeight = FontWeight.Black)
         }
         "rd" -> {
-            Icon(imageVector = Icons.Default.Sync, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
+            Icon(imageVector = AppIcons.Sync, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
         }
         "age" -> {
             Icon(imageVector = Icons.Default.Person, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
         }
         "profit_loss" -> {
-            Icon(imageVector = Icons.Default.Timeline, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
+            Icon(imageVector = AppIcons.Timeline, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
         }
         "fuel" -> {
             Canvas(modifier = Modifier.size(24.dp)) {
@@ -528,7 +523,7 @@ fun CalculatorCustomIcon(iconType: String) {
             Text(text = "Au", color = tint, fontSize = 14.sp, fontWeight = FontWeight.Black)
         }
         "converter" -> {
-            Icon(imageVector = Icons.Default.Sync, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+            Icon(imageVector = AppIcons.Sync, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
         }
         "ppf" -> {
             Text(text = "PPF", color = tint, fontSize = 10.sp, fontWeight = FontWeight.Black)
@@ -611,7 +606,7 @@ fun CalculatorHistorySheetContent(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Default.History,
+                    imageVector = AppIcons.History,
                     contentDescription = null,
                     tint = Color(0xFF0F172A)
                 )

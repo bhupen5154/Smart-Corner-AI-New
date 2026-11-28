@@ -25,13 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.CompareArrows
-import androidx.compose.material.icons.filled.CropFree
-import androidx.compose.material.icons.filled.FitScreen
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOut
+import com.example.ui.icons.AppIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -281,7 +275,7 @@ fun BeforeAfterSlider(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.CompareArrows,
+                                imageVector = AppIcons.CompareArrows,
                                 contentDescription = "Slide before and after",
                                 tint = PrimaryViolet,
                                 modifier = Modifier.size(26.dp)
@@ -332,7 +326,7 @@ fun BeforeAfterSlider(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = if (isFillMode) Icons.Filled.FitScreen else Icons.Filled.CropFree,
+                                    imageVector = if (isFillMode) AppIcons.FitScreen else AppIcons.CropFree,
                                     contentDescription = if (isFillMode) "Fit to frame" else "Fill frame",
                                     tint = CyanAccent,
                                     modifier = Modifier.size(15.dp)
@@ -366,7 +360,7 @@ fun BeforeAfterSlider(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = if (isZoomMode) Icons.Filled.ZoomOut else Icons.Filled.ZoomIn,
+                                    imageVector = if (isZoomMode) AppIcons.ZoomOut else AppIcons.ZoomIn,
                                     contentDescription = if (isZoomMode) "Exit Zoom" else "Zoom",
                                     tint = if (isZoomMode) Color.Black else CyanAccent,
                                     modifier = Modifier.size(15.dp)
@@ -446,7 +440,7 @@ fun BeforeAfterSlider(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Visibility,
+                            imageVector = AppIcons.Visibility,
                             contentDescription = "Hold to view original",
                             tint = if (isHoldingOriginal) Color.Black else CyanAccent,
                             modifier = Modifier.size(15.dp)

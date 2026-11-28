@@ -22,17 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Policy
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import com.example.ui.icons.AppIcons
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -108,7 +100,7 @@ fun SettingsScreen(
                 .padding(16.dp)
         ) {
             // Section 1: In-Built AI Engines & Security
-            SettingsHeader(title = "IN-BUILT AI CLOUD ENGINES", icon = Icons.Filled.Key)
+            SettingsHeader(title = "IN-BUILT AI CLOUD ENGINES", icon = AppIcons.Key)
 
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -123,7 +115,7 @@ fun SettingsScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Key,
+                                imageVector = AppIcons.Key,
                                 contentDescription = null,
                                 tint = CyanAccent,
                                 modifier = Modifier.size(22.dp)
@@ -245,7 +237,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Policy,
+                                imageVector = AppIcons.Policy,
                                 contentDescription = null,
                                 tint = Color(0xFF34D399),
                                 modifier = Modifier.size(18.dp)
@@ -265,7 +257,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             // Section 2: Default AI Enhancement Mode
-            SettingsHeader(title = "DEFAULT ENHANCE ENGINE", icon = Icons.Filled.AutoAwesome)
+            SettingsHeader(title = "DEFAULT ENHANCE ENGINE", icon = AppIcons.AutoAwesome)
 
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -325,7 +317,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             // Section 3: Theme & Appearance
-            SettingsHeader(title = "THEME & MODE", icon = Icons.Filled.Palette)
+            SettingsHeader(title = "THEME & MODE", icon = AppIcons.Palette)
 
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -350,7 +342,7 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             // Section 4: Image Quality
-            SettingsHeader(title = "OUTPUT IMAGE QUALITY", icon = Icons.Filled.Tune)
+            SettingsHeader(title = "OUTPUT IMAGE QUALITY", icon = AppIcons.Tune)
 
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -412,7 +404,7 @@ fun SettingsScreen(
                     SettingsActionRow(
                         title = "Privacy Policy",
                         subtitle = "Read our data protection policy",
-                        icon = Icons.Filled.Policy,
+                        icon = AppIcons.Policy,
                         onClick = {
                             val browserIntent = Intent(
                                 Intent.ACTION_VIEW,

@@ -17,8 +17,8 @@ android {
     applicationId = "com.bgs.smartcorner.ai"
     minSdk = 24
     targetSdk = 36
-    versionCode = 7
-    versionName = "7.0"
+    versionCode = 8
+    versionName = "8.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -54,8 +54,8 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
-      isShrinkResources = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       val releaseSigning = signingConfigs.findByName("release")
       if (releaseSigning?.storeFile?.exists() == true) {
@@ -132,13 +132,14 @@ dependencies {
   // implementation(libs.androidx.camera.lifecycle)
   // implementation(libs.androidx.camera.view)
   implementation(libs.androidx.compose.material.icons.core)
-  implementation(libs.androidx.compose.material.icons.extended)
+  // Replaced material-icons-extended (~25 MB) with selective AppIcons vector paths
+  // implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.graphics)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
-  implementation(libs.androidx.datastore.preferences)
+  // implementation(libs.androidx.datastore.preferences)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -167,9 +168,10 @@ dependencies {
   implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
-  implementation(libs.mlkit.face.detection)
-  implementation(libs.mlkit.text.recognition)
-  implementation(libs.mlkit.segmentation.selfie)
+  // Play Services unbundled ML Kit (~40 MB native .so reduction, models delivered by Play Services)
+  implementation(libs.play.services.mlkit.face.detection)
+  implementation(libs.play.services.mlkit.text.recognition)
+  implementation(libs.play.services.mlkit.subject.segmentation)
   // implementation(libs.mediapipe.tasks.vision)
   // implementation(libs.tensorflow.lite)
   implementation(libs.play.services.ads)

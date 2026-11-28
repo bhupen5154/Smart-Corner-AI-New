@@ -37,14 +37,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Crop
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
+import com.example.ui.icons.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -336,7 +332,7 @@ fun ImageCompressorScreen(
                     .border(1.dp, CardBorder, CircleShape)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Crop,
+                    imageVector = AppIcons.Crop,
                     contentDescription = "Crop Image",
                     tint = AccentPurpleGlow,
                     modifier = Modifier.size(16.dp)
@@ -387,7 +383,7 @@ fun ImageCompressorScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.PhotoLibrary,
+                                imageVector = AppIcons.PhotoLibrary,
                                 contentDescription = null,
                                 tint = AccentPurpleGlow,
                                 modifier = Modifier.size(15.dp)
@@ -449,7 +445,7 @@ fun ImageCompressorScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.CameraAlt,
+                                imageVector = AppIcons.CameraAlt,
                                 contentDescription = null,
                                 tint = Color(0xFF38BDF8),
                                 modifier = Modifier.size(15.dp)
@@ -489,7 +485,7 @@ fun ImageCompressorScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Default.Image,
+                                imageVector = AppIcons.Image,
                                 contentDescription = null,
                                 tint = AccentPurpleGlow,
                                 modifier = Modifier.size(15.dp)
@@ -805,7 +801,7 @@ fun ImageCompressorScreen(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Download,
+                            imageVector = AppIcons.Download,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(15.dp)

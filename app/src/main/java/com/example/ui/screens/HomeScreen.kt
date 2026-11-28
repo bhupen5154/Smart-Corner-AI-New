@@ -38,16 +38,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.PhotoLibrary
+import com.example.ui.icons.AppIcons
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.example.data.analyzer.ImageCategory
@@ -212,7 +206,7 @@ fun HomeScreen(
                 PhotoSourceButton(
                     title = "Gallery",
                     subtitle = "Pick Photo",
-                    icon = Icons.Filled.PhotoLibrary,
+                    icon = AppIcons.PhotoLibrary,
                     color = PrimaryViolet,
                     modifier = Modifier.weight(1f),
                     onClick = {
@@ -226,7 +220,7 @@ fun HomeScreen(
                 PhotoSourceButton(
                     title = "Camera",
                     subtitle = "Snap Photo",
-                    icon = Icons.Filled.CameraAlt,
+                    icon = AppIcons.CameraAlt,
                     color = CyanAccent,
                     modifier = Modifier.weight(1f),
                     onClick = {
@@ -278,7 +272,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.AutoAwesome,
+                        imageVector = AppIcons.AutoAwesome,
                         contentDescription = "Sample Photo",
                         tint = GoldAccent,
                         modifier = Modifier.size(20.dp)
@@ -329,7 +323,7 @@ fun HomeScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Filled.AutoAwesome,
+                                imageVector = AppIcons.AutoAwesome,
                                 contentDescription = null,
                                 tint = CyanAccent,
                                 modifier = Modifier.size(16.dp)
@@ -449,7 +443,7 @@ fun HomeScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Filled.AutoAwesome,
+                                imageVector = AppIcons.AutoAwesome,
                                 contentDescription = "Enhance",
                                 tint = Color.White,
                                 modifier = Modifier.size(24.dp)
@@ -499,7 +493,7 @@ fun HomeScreen(
             title = "Watch Ad to Enhance Image",
             description = "AI Photo Enhancement will process in the background while you watch a short rewarded ad.",
             confirmButtonText = "Watch Ad & Enhance",
-            icon = Icons.Filled.AutoAwesome,
+            icon = AppIcons.AutoAwesome,
             onDismiss = { showEnhanceAdDialog = false },
             onConfirm = {
                 showEnhanceAdDialog = false
@@ -584,7 +578,7 @@ fun HeroBannerCard(onTryDemoClick: () -> Unit) {
                     .padding(end = 8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
+                    imageVector = AppIcons.AutoAwesome,
                     contentDescription = null,
                     tint = CyanAccent.copy(alpha = 0.8f),
                     modifier = Modifier.size(64.dp)
@@ -702,7 +696,7 @@ fun SelectedPhotoPreviewCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onCropClick) {
                         Icon(
-                            imageVector = Icons.Filled.Crop,
+                            imageVector = AppIcons.Crop,
                             contentDescription = "Crop photo",
                             tint = CyanAccent
                         )
@@ -767,8 +761,8 @@ fun SelectedPhotoPreviewCard(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 val typeIcon = when (category) {
                                     ImageCategory.FACE -> Icons.Filled.Face
-                                    ImageCategory.DOCUMENT -> Icons.Filled.Description
-                                    ImageCategory.NORMAL_PHOTO -> Icons.Filled.Image
+                                    ImageCategory.DOCUMENT -> AppIcons.Description
+                                    ImageCategory.NORMAL_PHOTO -> AppIcons.Image
                                 }
                                 Icon(
                                     imageVector = typeIcon,

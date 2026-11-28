@@ -31,18 +31,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.graphics.Bitmap
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.Crop
-import androidx.compose.material.icons.filled.Download
-import android.graphics.Bitmap
-import androidx.compose.material.icons.filled.Grid4x4
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Refresh
+import com.example.ui.icons.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -147,7 +141,7 @@ fun BackgroundRemoverScreen(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.ContentCut,
+                            imageVector = AppIcons.ContentCut,
                             contentDescription = null,
                             tint = MagentaAccent,
                             modifier = Modifier.size(22.dp)
@@ -181,7 +175,7 @@ fun BackgroundRemoverScreen(
                             }
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Crop,
+                                imageVector = AppIcons.Crop,
                                 contentDescription = "Crop Image",
                                 tint = MagentaAccent
                             )
@@ -277,7 +271,7 @@ fun BackgroundRemoverScreen(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Default.AddPhotoAlternate,
+                                        imageVector = AppIcons.AddPhotoAlternate,
                                         contentDescription = null,
                                         tint = MagentaAccent,
                                         modifier = Modifier.size(36.dp)
@@ -314,7 +308,7 @@ fun BackgroundRemoverScreen(
                                 )
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Image,
+                                    imageVector = AppIcons.Image,
                                     contentDescription = null,
                                     tint = Color.White
                                 )
@@ -517,7 +511,7 @@ fun BackgroundRemoverScreen(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Default.AddPhotoAlternate,
+                                    imageVector = AppIcons.AddPhotoAlternate,
                                     contentDescription = "Add custom background image",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(16.dp)
@@ -544,7 +538,7 @@ fun BackgroundRemoverScreen(
                             contentPadding = PaddingValues(horizontal = 8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.AddPhotoAlternate,
+                                imageVector = AppIcons.AddPhotoAlternate,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -570,7 +564,7 @@ fun BackgroundRemoverScreen(
                             contentPadding = PaddingValues(horizontal = 8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Download,
+                                imageVector = AppIcons.Download,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(18.dp)

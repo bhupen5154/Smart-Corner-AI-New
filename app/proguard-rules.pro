@@ -2,6 +2,7 @@
 
 # General optimizations
 -dontusemixedcaseclassnames
+-dontoptimize
 
 # Keep annotations and generic signatures required for Room & Moshi reflection
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod

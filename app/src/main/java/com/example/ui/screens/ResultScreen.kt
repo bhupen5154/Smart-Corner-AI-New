@@ -20,9 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Share
+import com.example.ui.icons.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -213,7 +212,7 @@ fun ResultScreen(
                                 )
                             ) {
                                 Icon(
-                                    imageVector = if (resultState.isSavedToGallery) Icons.Filled.Check else Icons.Filled.Download,
+                                    imageVector = if (resultState.isSavedToGallery) Icons.Filled.Check else AppIcons.Download,
                                     contentDescription = "Save",
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -289,7 +288,7 @@ fun ResultScreen(
             title = "Watch Ad to Save Image",
             description = "Watch a short rewarded ad to save your enhanced high-definition photo directly to your gallery.",
             confirmButtonText = "Watch Ad & Save",
-            icon = Icons.Filled.Download,
+            icon = AppIcons.Download,
             onDismiss = { showSaveAdDialog = false },
             onConfirm = {
                 showSaveAdDialog = false

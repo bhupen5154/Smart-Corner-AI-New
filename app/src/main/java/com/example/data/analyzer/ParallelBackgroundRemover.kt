@@ -8,8 +8,8 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.segmentation.Segmentation
-import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -17,22 +17,21 @@ import kotlinx.coroutines.withContext
 /**
  * ParallelBackgroundRemover
  *
- * Runs Google ML Kit Selfie Segmentation with high-precision raw size mask
- * and edge smoothing for clean 16 KB page-size compliant background removal.
+ * Runs Google Play Services ML Kit Subject Segmentation with foreground confidence mask
+ * for clean, lightweight background removal without bundling large native models in the APK.
  */
 class ParallelBackgroundRemover(private val context: Context) {
 
-    // Google ML Kit Selfie Segmenter Client (fully 16 KB page size compatible)
+    // Play Services Subject Segmenter Client (unbundled model, keeps APK small)
     private val mlKitSegmenter by lazy {
-        val options = SelfieSegmenterOptions.Builder()
-            .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
-            .enableRawSizeMask()
+        val options = SubjectSegmenterOptions.Builder()
+            .enableForegroundConfidenceMask()
             .build()
-        Segmentation.getClient(options)
+        SubjectSegmentation.getClient(options)
     }
 
     /**
-     * Executes ML Kit Segmentation and applies the high-precision alpha mask.
+     * Executes ML Kit Subject Segmentation and applies the high-precision alpha mask.
      */
     suspend fun removeBackgroundParallel(inputBitmap: Bitmap): Bitmap = withContext(Dispatchers.Default) {
         val origWidth = inputBitmap.width
@@ -48,34 +47,29 @@ class ParallelBackgroundRemover(private val context: Context) {
     }
 
     /**
-     * Google ML Kit Selfie Segmentation with smooth alpha blending
+     * Google Play Services Subject Segmentation with smooth alpha blending
      */
     private suspend fun runMLKitSegmentation(bitmap: Bitmap): Bitmap? = try {
         val inputImage = InputImage.fromBitmap(bitmap, 0)
-        val mask = mlKitSegmenter.process(inputImage).await()
+        val result = mlKitSegmenter.process(inputImage).await()
+        val buffer = result.foregroundConfidenceMask ?: return null
 
-        val maskWidth = mask.width
-        val maskHeight = mask.height
-        val buffer = mask.buffer
+        val maskWidth = bitmap.width
+        val maskHeight = bitmap.height
+        val totalPixels = maskWidth * maskHeight
         buffer.rewind()
+        val limit = minOf(totalPixels, buffer.remaining())
 
-        val maskPixels = IntArray(maskWidth * maskHeight)
-        for (i in 0 until maskWidth * maskHeight) {
-            val confidence = buffer.float
+        val maskPixels = IntArray(totalPixels)
+        for (i in 0 until limit) {
+            val confidence = buffer.get()
             val alphaByte = (confidence * 255f).toInt().coerceIn(0, 255)
             maskPixels[i] = Color.argb(alphaByte, 255, 255, 255)
         }
 
         val maskBitmap = Bitmap.createBitmap(maskWidth, maskHeight, Bitmap.Config.ARGB_8888)
         maskBitmap.setPixels(maskPixels, 0, maskWidth, 0, 0, maskWidth, maskHeight)
-
-        if (maskWidth != bitmap.width || maskHeight != bitmap.height) {
-            val scaled = Bitmap.createScaledBitmap(maskBitmap, bitmap.width, bitmap.height, true)
-            if (scaled != maskBitmap) maskBitmap.recycle()
-            scaled
-        } else {
-            maskBitmap
-        }
+        maskBitmap
     } catch (e: Exception) {
         e.printStackTrace()
         null

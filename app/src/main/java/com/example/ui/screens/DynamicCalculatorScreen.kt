@@ -28,11 +28,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Share
+import com.example.ui.icons.AppIcons
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -163,7 +160,7 @@ fun DynamicCalculatorScreen(
                         modifier = Modifier.testTag("dynamic_calc_history_btn")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.History,
+                            imageVector = AppIcons.History,
                             contentDescription = "History",
                             tint = Color.White,
                             modifier = Modifier.size(24.dp)
@@ -1514,7 +1511,7 @@ fun CalculatorResultCard(
                         .testTag("result_copy_btn"),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(imageVector = AppIcons.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Copy", fontSize = 12.sp)
                 }
@@ -1539,7 +1536,7 @@ fun CalculatorResultCard(
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F172A))
                 ) {
-                    Icon(imageVector = Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                    Icon(imageVector = AppIcons.Save, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Save", fontSize = 12.sp, color = Color.White)
                 }
