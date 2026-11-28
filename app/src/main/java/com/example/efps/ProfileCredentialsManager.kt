@@ -62,51 +62,80 @@ class ProfileCredentialsManager(context: Context) {
                     const creds = $json;
                     if (!creds.loginId && !creds.password && !creds.fpsUid) return;
 
+                    const url = (window.location.href || "").toLowerCase();
+                    if (!url.includes("loginroutingmanager/login") && !url.includes("customcaptcha")) {
+                        return;
+                    }
+
                     function setInputValue(el, val) {
-                        if (!el || !val) return;
+                        if (!el || !val || el.value === val) return;
+                        el.focus();
                         el.value = val;
                         el.dispatchEvent(new Event('input', { bubbles: true }));
                         el.dispatchEvent(new Event('change', { bubbles: true }));
+                        el.dispatchEvent(new Event('blur', { bubbles: true }));
                     }
 
-                    const allInputs = Array.from(document.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"])'));
+                    function doFill() {
+                        const allInputs = Array.from(document.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="checkbox"]):not([type="radio"])'));
+                        if (allInputs.length === 0) return false;
 
-                    // 1. Fill Password
-                    const passInput = allInputs.find(i => i.type === 'password' || (i.name && i.name.toLowerCase().includes('pass')) || (i.id && i.id.toLowerCase().includes('pass')));
-                    if (passInput && creds.password) {
-                        setInputValue(passInput, creds.password);
-                    }
-
-                    // 2. Fill FPSUID
-                    const fpsInput = allInputs.find(i => {
-                        const name = (i.name || '').toLowerCase();
-                        const id = (i.id || '').toLowerCase();
-                        const placeholder = (i.placeholder || '').toLowerCase();
-                        return (name.includes('fps') || id.includes('fps') || placeholder.includes('fps') ||
-                                name.includes('fpsuid') || id.includes('fpsuid') || placeholder.includes('fpsuid'));
-                    });
-                    if (fpsInput && creds.fpsUid) {
-                        setInputValue(fpsInput, creds.fpsUid);
-                    }
-
-                    // 3. Fill Login ID / User ID
-                    const loginInput = allInputs.find(i => {
-                        if (i === passInput || i === fpsInput) return false;
-                        const name = (i.name || '').toLowerCase();
-                        const id = (i.id || '').toLowerCase();
-                        const placeholder = (i.placeholder || '').toLowerCase();
-                        return (name.includes('user') || id.includes('user') || placeholder.includes('user') ||
-                                name.includes('login') || id.includes('login') || placeholder.includes('login') ||
-                                name.includes('uname') || id.includes('uname'));
-                    });
-
-                    if (loginInput && creds.loginId) {
-                        setInputValue(loginInput, creds.loginId);
-                    } else if (allInputs.length > 0 && creds.loginId && !loginInput) {
-                        const firstTextInput = allInputs.find(i => i !== passInput && i !== fpsInput && (i.type === 'text' || !i.type));
-                        if (firstTextInput && !firstTextInput.value) {
-                            setInputValue(firstTextInput, creds.loginId);
+                        // 1. Fill Password
+                        const passInput = allInputs.find(i => {
+                            const t = (i.type || '').toLowerCase();
+                            const name = (i.name || '').toLowerCase();
+                            const id = (i.id || '').toLowerCase();
+                            const placeholder = (i.placeholder || '').toLowerCase();
+                            return t === 'password' || name.includes('pass') || id.includes('pass') || placeholder.includes('pass') || name.includes('pwd') || id.includes('pwd');
+                        });
+                        if (passInput && creds.password) {
+                            setInputValue(passInput, creds.password);
                         }
+
+                        // 2. Fill FPSUID
+                        const fpsInput = allInputs.find(i => {
+                            const name = (i.name || '').toLowerCase();
+                            const id = (i.id || '').toLowerCase();
+                            const placeholder = (i.placeholder || '').toLowerCase();
+                            return (name.includes('fps') || id.includes('fps') || placeholder.includes('fps'));
+                        });
+                        if (fpsInput && creds.fpsUid) {
+                            setInputValue(fpsInput, creds.fpsUid);
+                        }
+
+                        // 3. Fill Login ID / Username
+                        const loginInput = allInputs.find(i => {
+                            if (i === passInput || i === fpsInput) return false;
+                            const name = (i.name || '').toLowerCase();
+                            const id = (i.id || '').toLowerCase();
+                            const placeholder = (i.placeholder || '').toLowerCase();
+                            return (name.includes('user') || id.includes('user') || placeholder.includes('user' ) ||
+                                    name.includes('login') || id.includes('login') || placeholder.includes('login') ||
+                                    name.includes('uname') || id.includes('uname') || name.includes('id') || id.includes('id'));
+                        });
+
+                        if (loginInput && creds.loginId) {
+                            setInputValue(loginInput, creds.loginId);
+                        } else {
+                            const textInputs = allInputs.filter(i => i !== passInput && i !== fpsInput && (i.type === 'text' || i.type === 'email' || !i.type));
+                            if (textInputs.length > 0) {
+                                const target = textInputs.find(i => !i.value) || textInputs[0];
+                                if (target && creds.loginId) {
+                                    setInputValue(target, creds.loginId);
+                                }
+                            }
+                        }
+                        return true;
+                    }
+
+                    if (!doFill()) {
+                        let attempts = 0;
+                        const fillInterval = setInterval(() => {
+                            attempts++;
+                            if (doFill() || attempts > 15) {
+                                clearInterval(fillInterval);
+                            }
+                        }, 300);
                     }
                 } catch(e) {
                     console.error('Profile auto-fill error:', e);
