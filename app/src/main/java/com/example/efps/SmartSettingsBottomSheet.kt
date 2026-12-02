@@ -108,6 +108,9 @@ class SmartSettingsBottomSheet() : BottomSheetDialogFragment() {
             val dialogView = LayoutInflater.from(hostActivity)
                 .inflate(R.layout.dialog_rewarded_ad_prompt, null)
 
+            val tvStrikePrice = dialogView.findViewById<TextView>(R.id.tvStrikethroughPrice)
+            tvStrikePrice?.paintFlags = tvStrikePrice?.paintFlags?.or(android.graphics.Paint.STRIKE_THRU_TEXT_FLAG) ?: 0
+
             val dialog = MaterialAlertDialogBuilder(hostActivity)
                 .setView(dialogView)
                 .setCancelable(true)

@@ -347,6 +347,8 @@ class EfpsSmartActivity : AppCompatActivity() {
 
         val btnClose = dialogView.findViewById<ImageView>(R.id.btnSubClose)
         val tvPrice = dialogView.findViewById<TextView>(R.id.tvSubPrice)
+        val tvStrikePrice = dialogView.findViewById<TextView>(R.id.tvStrikethroughPrice)
+        tvStrikePrice?.paintFlags = tvStrikePrice?.paintFlags?.or(android.graphics.Paint.STRIKE_THRU_TEXT_FLAG) ?: 0
         val tvStatusPill = dialogView.findViewById<TextView>(R.id.tvSubStatusPill)
         val cardActiveBanner = dialogView.findViewById<MaterialCardView>(R.id.cardSubActiveBanner)
         val tvActiveDetail = dialogView.findViewById<TextView>(R.id.tvSubActiveDetail)

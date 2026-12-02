@@ -226,7 +226,7 @@
                         android:id="@+id/tvRewardSubEn"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Subscribe for 6 Months • Only ₹300"
+                        android:text="Subscribe 6 Months • Only ₹300 (Save 40%)"
                         android:textColor="#92400E"
                         android:textSize="13.5sp"
                         android:textStyle="bold" />
@@ -236,24 +236,40 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="6 महीने का सब्सक्रिप्शन लें • केवल ₹300 में बिना विज्ञापन"
+                        android:text="6 महीने • केवल ₹300 (अन्य जगह 5 माह का ₹500)"
                         android:textColor="#B45309"
                         android:textSize="11.5sp"
                         android:textStyle="bold" />
                 </LinearLayout>
 
-                <TextView
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="#F59E0B"
-                    android:paddingStart="10dp"
-                    android:paddingTop="5dp"
-                    android:paddingEnd="10dp"
-                    android:paddingBottom="5dp"
-                    android:text="₹300"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tvStrikethroughPrice"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="₹500"
+                        android:textColor="#DC2626"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="#F59E0B"
+                        android:paddingStart="8dp"
+                        android:paddingTop="4dp"
+                        android:paddingEnd="8dp"
+                        android:paddingBottom="4dp"
+                        android:text="₹300"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
