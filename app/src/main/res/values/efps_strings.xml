@@ -54,4 +54,23 @@
     <string name="profile_cleared_toast">Profile credentials cleared</string>
     <string name="profile_saved_toast">Profile credentials saved</string>
     <string name="profile_autofilled_toast">Auto-filled on portal</string>
+
+    <!-- eFPS Card 00 Subscription (₹300 / 6 Months) -->
+    <string name="nav_section_subscription">eFPS Card 00 Premium</string>
+    <string name="nav_menu_efps_subscription">Remove Ads • ₹300 / 6 Months</string>
+    <string name="nav_menu_efps_subscription_active">Premium Active (Ad-Free • 6M)</string>
+    <string name="efps_badge_premium_active">★ PREMIUM ACTIVE • AD-FREE</string>
+    <string name="efps_sub_title">eFPS Card 00 Premium</string>
+    <string name="efps_sub_subtitle">6 Months Plan • Only for Card 00 (eFPS)</string>
+    <string name="efps_sub_default_price">₹300 / 6 Months</string>
+    <string name="efps_sub_benefit_ads_title">Remove All Card 00 Ads (6 Months)</string>
+    <string name="efps_sub_benefit_ads_desc">Card 00 (eFPS) ke sabhi banner, MREC aur video ads 6 mahine ke liye band ho jayenge.</string>
+    <string name="efps_sub_benefit_smart_title">Smart Auto Clicker ON (6 Months)</string>
+    <string name="efps_sub_benefit_smart_desc">Bina Rewarded Video Ad dekhe Smart Auto Clicker 6 mahine tak direct ON rahega.</string>
+    <string name="efps_sub_scope_note">Note: This subscription applies only to Card 00 (eFPS). Other Studio tools remain free with ads.</string>
+    <string name="efps_sub_btn_subscribe">Subscribe • %1$s</string>
+    <string name="efps_sub_btn_restore">Restore Purchase</string>
+    <string name="efps_sub_btn_manage">Manage on Google Play</string>
+    <string name="efps_sub_active_banner">eFPS 6-Month Premium Active</string>
+    <string name="efps_sub_active_desc">All Card 00 ads removed &amp; Smart Auto Clicker unlocked via Google Play.</string>
 </resources>

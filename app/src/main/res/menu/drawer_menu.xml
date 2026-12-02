@@ -19,6 +19,15 @@
             android:title="@string/nav_menu_smart_settings" />
     </group>
 
+    <item android:title="@string/nav_section_subscription">
+        <menu>
+            <item
+                android:id="@+id/nav_efps_subscription"
+                android:icon="@drawable/ic_premium_crown"
+                android:title="@string/nav_menu_efps_subscription" />
+        </menu>
+    </item>
+
     <item android:title="@string/nav_section_mantra">
         <menu>
             <item

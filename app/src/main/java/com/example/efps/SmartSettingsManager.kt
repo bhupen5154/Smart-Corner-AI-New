@@ -35,9 +35,17 @@ class SmartSettingsManager(context: Context) {
         @Volatile
         var isSessionRewardUnlocked: Boolean = false
 
+        @Volatile
+        var userManuallyPausedInSession: Boolean = false
+
+        @Volatile
+        var unlockedViaSubscription: Boolean = false
+
         fun resetSession() {
             sessionMasterEnabled = false
             isSessionRewardUnlocked = false
+            userManuallyPausedInSession = false
+            unlockedViaSubscription = false
         }
     }
 
@@ -47,8 +55,28 @@ class SmartSettingsManager(context: Context) {
             sessionMasterEnabled = value
         }
 
+    fun isEffectivelyUnlocked(context: Context): Boolean {
+        return isSessionRewardUnlocked || EfpsSubscriptionManager.isEfpsPremiumActive(context)
+    }
+
+    fun syncWithSubscription(context: Context) {
+        if (EfpsSubscriptionManager.isEfpsPremiumActive(context)) {
+            unlockedViaSubscription = true
+            isSessionRewardUnlocked = true
+            if (!userManuallyPausedInSession) {
+                sessionMasterEnabled = true
+            }
+        } else if (unlockedViaSubscription) {
+            unlockedViaSubscription = false
+            isSessionRewardUnlocked = false
+            sessionMasterEnabled = false
+            userManuallyPausedInSession = false
+        }
+    }
+
     fun unlockSessionAndEnable() {
         isSessionRewardUnlocked = true
+        userManuallyPausedInSession = false
         sessionMasterEnabled = true
     }
 

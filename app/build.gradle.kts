@@ -17,8 +17,8 @@ android {
     applicationId = "com.bgs.smartcorner.ai"
     minSdk = 24
     targetSdk = 36
-    versionCode = 8
-    versionName = "8.0"
+    versionCode = 9
+    versionName = "9.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -177,6 +177,7 @@ dependencies {
   implementation(libs.play.services.ads)
   implementation(libs.play.app.update)
   implementation(libs.play.app.update.ktx)
+  implementation(libs.billing.ktx)
   implementation("androidx.print:print:1.0.0")
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

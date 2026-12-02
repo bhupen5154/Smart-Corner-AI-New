@@ -25,14 +25,17 @@ class SmartSettingsBottomSheet() : BottomSheetDialogFragment() {
 
     private var smartSettingsManager: SmartSettingsManager? = null
     private var onSettingsChanged: (() -> Unit)? = null
+    private var onOpenSubscription: (() -> Unit)? = null
     private var ignoreMasterSwitchChange = false
 
     constructor(
         smartSettingsManager: SmartSettingsManager,
-        onSettingsChanged: () -> Unit
+        onSettingsChanged: () -> Unit,
+        onOpenSubscription: (() -> Unit)? = null
     ) : this() {
         this.smartSettingsManager = smartSettingsManager
         this.onSettingsChanged = onSettingsChanged
+        this.onOpenSubscription = onOpenSubscription
     }
 
     override fun onCreateView(
@@ -47,7 +50,11 @@ class SmartSettingsBottomSheet() : BottomSheetDialogFragment() {
         super.onViewCreated(view, savedInstanceState)
 
         val manager = smartSettingsManager ?: SmartSettingsManager(requireContext())
-        RewardedAdManager.loadAd(requireContext())
+        manager.syncWithSubscription(requireContext())
+        val isPremium = EfpsSubscriptionManager.isEfpsPremiumActive(requireContext())
+        if (!isPremium) {
+            RewardedAdManager.loadAd(requireContext())
+        }
 
         val btnClose = view.findViewById<ImageView>(R.id.btnCloseSheet)
         btnClose.setOnClickListener { dismiss() }
@@ -60,13 +67,18 @@ class SmartSettingsBottomSheet() : BottomSheetDialogFragment() {
         val swMaster = view.findViewById<SwitchMaterial>(R.id.swMaster)
 
         fun updateMasterUi(isEnabled: Boolean) {
+            val premiumNow = EfpsSubscriptionManager.isEfpsPremiumActive(requireContext())
             if (isEnabled) {
                 cardMasterSwitch.setCardBackgroundColor(Color.parseColor("#F0FDF4"))
                 cardMasterSwitch.strokeColor = Color.parseColor("#16A34A")
                 ivMasterStatusIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#16A34A"))
                 tvMasterTitle.text = "Auto Clicker ON"
                 tvMasterTitle.setTextColor(Color.parseColor("#16A34A"))
-                tvMasterSubtitle.text = "Status: ACTIVE (Green)"
+                tvMasterSubtitle.text = if (premiumNow) {
+                    "Status: PREMIUM ACTIVE • Ad-Free (6 Months)"
+                } else {
+                    "Status: ACTIVE (Green)"
+                }
                 tvMasterSubtitle.setTextColor(Color.parseColor("#15803D"))
             } else {
                 cardMasterSwitch.setCardBackgroundColor(Color.parseColor("#FEF2F2"))
@@ -74,7 +86,11 @@ class SmartSettingsBottomSheet() : BottomSheetDialogFragment() {
                 ivMasterStatusIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#DC2626"))
                 tvMasterTitle.text = "Auto Clicker OFF"
                 tvMasterTitle.setTextColor(Color.parseColor("#DC2626"))
-                tvMasterSubtitle.text = "Status: PAUSED (Red) • Watch Ad to ON"
+                tvMasterSubtitle.text = if (premiumNow || SmartSettingsManager.isSessionRewardUnlocked) {
+                    "Status: PAUSED (Red) • Tap to ON (No Ad)"
+                } else {
+                    "Status: PAUSED (Red) • Watch Ad to ON"
+                }
                 tvMasterSubtitle.setTextColor(Color.parseColor("#B91C1C"))
             }
         }
@@ -101,6 +117,7 @@ class SmartSettingsBottomSheet() : BottomSheetDialogFragment() {
 
             val btnCancel = dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnRewardCancel)
             val btnWatch = dialogView.findViewById<com.google.android.material.button.MaterialButton>(R.id.btnRewardWatch)
+            val btnSubscribe = dialogView.findViewById<MaterialCardView>(R.id.btnRewardSubscribe)
 
             btnCancel.setOnClickListener {
                 dialog.dismiss()
@@ -125,6 +142,17 @@ class SmartSettingsBottomSheet() : BottomSheetDialogFragment() {
                 }
             }
 
+            btnSubscribe.setOnClickListener {
+                dialog.dismiss()
+                dismissAllowingStateLoss()
+                val subCallback = onOpenSubscription
+                if (subCallback != null) {
+                    subCallback.invoke()
+                } else if (hostActivity is EfpsSmartActivity) {
+                    hostActivity.showEfpsSubscriptionDialog()
+                }
+            }
+
             dialog.show()
         }
 
@@ -132,7 +160,7 @@ class SmartSettingsBottomSheet() : BottomSheetDialogFragment() {
         updateMasterUi(manager.isMasterEnabled)
 
         cardMasterSwitch.setOnClickListener {
-            if (!manager.isMasterEnabled && !SmartSettingsManager.isSessionRewardUnlocked) {
+            if (!manager.isMasterEnabled && !manager.isEffectivelyUnlocked(requireContext())) {
                 showRewardedAdPopup()
             } else {
                 swMaster.toggle()
@@ -142,7 +170,7 @@ class SmartSettingsBottomSheet() : BottomSheetDialogFragment() {
         swMaster.setOnCheckedChangeListener { _, isChecked ->
             if (ignoreMasterSwitchChange) return@setOnCheckedChangeListener
 
-            if (isChecked && !SmartSettingsManager.isSessionRewardUnlocked) {
+            if (isChecked && !manager.isEffectivelyUnlocked(requireContext())) {
                 // Keep OFF until user watches the Rewarded Video Ad
                 setMasterSwitchSilently(false)
                 updateMasterUi(false)
@@ -150,6 +178,7 @@ class SmartSettingsBottomSheet() : BottomSheetDialogFragment() {
                 return@setOnCheckedChangeListener
             }
 
+            SmartSettingsManager.userManuallyPausedInSession = !isChecked
             manager.isMasterEnabled = isChecked
             updateMasterUi(isChecked)
             onSettingsChanged?.invoke()

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.LayoutInflater
 import android.view.View
 import android.webkit.WebView
 import android.widget.Button
@@ -23,7 +24,9 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.example.R
 import com.example.utils.RewardedAdManager
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
 
 /**
@@ -59,6 +62,7 @@ class EfpsSmartActivity : AppCompatActivity() {
 
     // Drawer Header View References
     private var tvNavHeaderStatus: TextView? = null
+    private var tvNavHeaderPremiumBadge: TextView? = null
 
     // Double-back-to-exit handling
     private var doubleBackToExitPressedOnce = false
@@ -81,21 +85,43 @@ class EfpsSmartActivity : AppCompatActivity() {
         smartSettingsManager = SmartSettingsManager(this)
         profileCredentialsManager = ProfileCredentialsManager(this)
 
+        // Sync Card 00 Premium state immediately from cached prefs so Smart ON activates right away
+        smartSettingsManager.syncWithSubscription(this)
+
         initViews()
         setupNavigationDrawer()
         setupMantraManager()
         setupWebView(savedInstanceState)
         setupBackNavigation()
 
-        // Initialize Smart Extension button UI state & View Mode (Phone View by default)
+        // Initialize Smart Extension button UI state, Drawer Subscription UI & View Mode
         updateSmartButtonUi()
+        updateDrawerSubscriptionUi()
         updateViewModeIcons(false)
+
+        // Verify active Google Play subscription for Card 00 (eFPS)
+        EfpsSubscriptionManager.initAndSync(this) { isPremium ->
+            if (!isFinishing) {
+                smartSettingsManager.syncWithSubscription(this)
+                updateSmartButtonUi()
+                updateDrawerSubscriptionUi()
+                if (::webViewManager.isInitialized) {
+                    webViewManager.updateSmartSettings()
+                }
+                if (!isPremium && !RewardedAdManager.isAdLoaded()) {
+                    RewardedAdManager.loadAd(this)
+                }
+            }
+        }
 
         // Detect Mantra MFS110 RD Service status seamlessly without forcing activity popups
         mantraRDServiceManager.initStatus()
-        // Preload real Rewarded Ad after initial page request starts so slow networks prioritize WebView
+        // Preload Rewarded Ad ONLY if Card 00 is NOT on the 6-Month Premium plan
         exitHandler.postDelayed({
-            if (!isFinishing && !RewardedAdManager.isAdLoaded()) {
+            if (!isFinishing &&
+                !EfpsSubscriptionManager.isEfpsPremiumActive(this) &&
+                !RewardedAdManager.isAdLoaded()
+            ) {
                 RewardedAdManager.loadAd(this)
             }
         }, 2500L)
@@ -224,10 +250,16 @@ class EfpsSmartActivity : AppCompatActivity() {
      * Displays the mobile-friendly BottomSheet containing Master and 13 individual feature switches.
      */
     private fun showSmartSettingsDialog() {
-        val sheet = SmartSettingsBottomSheet(smartSettingsManager) {
-            updateSmartButtonUi()
-            webViewManager.updateSmartSettings()
-        }
+        val sheet = SmartSettingsBottomSheet(
+            smartSettingsManager = smartSettingsManager,
+            onSettingsChanged = {
+                updateSmartButtonUi()
+                webViewManager.updateSmartSettings()
+            },
+            onOpenSubscription = {
+                showEfpsSubscriptionDialog()
+            }
+        )
         sheet.show(supportFragmentManager, "SmartSettingsBottomSheet")
     }
 
@@ -235,6 +267,7 @@ class EfpsSmartActivity : AppCompatActivity() {
         val headerView = navigationView.getHeaderView(0)
         if (headerView != null) {
             tvNavHeaderStatus = headerView.findViewById(R.id.tvNavHeaderStatus)
+            tvNavHeaderPremiumBadge = headerView.findViewById(R.id.tvNavHeaderPremiumBadge)
         }
 
         navigationView.setNavigationItemSelectedListener { menuItem ->
@@ -259,6 +292,11 @@ class EfpsSmartActivity : AppCompatActivity() {
                 R.id.nav_smart_settings -> {
                     drawerLayout.closeDrawer(GravityCompat.START)
                     showSmartSettingsDialog()
+                    true
+                }
+                R.id.nav_efps_subscription -> {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    showEfpsSubscriptionDialog()
                     true
                 }
                 R.id.nav_mantra_status -> {
@@ -286,6 +324,138 @@ class EfpsSmartActivity : AppCompatActivity() {
                 else -> false
             }
         }
+    }
+
+    private fun updateDrawerSubscriptionUi() {
+        val isPremium = EfpsSubscriptionManager.isEfpsPremiumActive(this)
+        tvNavHeaderPremiumBadge?.visibility = if (isPremium) View.VISIBLE else View.GONE
+        val subItem = navigationView.menu.findItem(R.id.nav_efps_subscription)
+        subItem?.title = if (isPremium) {
+            getString(R.string.nav_menu_efps_subscription_active)
+        } else {
+            getString(R.string.nav_menu_efps_subscription)
+        }
+    }
+
+    internal fun showEfpsSubscriptionDialog() {
+        val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_efps_subscription, null)
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setView(dialogView)
+            .setCancelable(true)
+            .create()
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+
+        val btnClose = dialogView.findViewById<ImageView>(R.id.btnSubClose)
+        val tvPrice = dialogView.findViewById<TextView>(R.id.tvSubPrice)
+        val tvStatusPill = dialogView.findViewById<TextView>(R.id.tvSubStatusPill)
+        val cardActiveBanner = dialogView.findViewById<MaterialCardView>(R.id.cardSubActiveBanner)
+        val tvActiveDetail = dialogView.findViewById<TextView>(R.id.tvSubActiveDetail)
+        val progressBarSub = dialogView.findViewById<ProgressBar>(R.id.progressSubLoading)
+        val btnPrimary = dialogView.findViewById<MaterialButton>(R.id.btnSubPrimary)
+        val btnRestore = dialogView.findViewById<MaterialButton>(R.id.btnSubRestore)
+
+        fun refreshDialogUi() {
+            val active = EfpsSubscriptionManager.isEfpsPremiumActive(this)
+            val priceText = EfpsSubscriptionManager.formattedPriceFlow.value
+            tvPrice.text = priceText
+            if (active) {
+                cardActiveBanner.visibility = View.VISIBLE
+                val expiry = EfpsSubscriptionManager.getFormattedExpiryDate(this)
+                tvActiveDetail.text = if (expiry != null) {
+                    "All Card 00 ads removed & Smart Auto Clicker ON (Valid until ~$expiry)."
+                } else {
+                    getString(R.string.efps_sub_active_desc)
+                }
+                tvStatusPill.text = "ACTIVE"
+                btnPrimary.text = getString(R.string.efps_sub_btn_manage)
+                btnRestore.visibility = View.GONE
+            } else {
+                cardActiveBanner.visibility = View.GONE
+                tvStatusPill.text = "AD-FREE + SMART ON"
+                btnPrimary.text = getString(R.string.efps_sub_btn_subscribe, priceText)
+                btnRestore.visibility = View.VISIBLE
+            }
+        }
+
+        fun setLoading(loading: Boolean) {
+            progressBarSub.visibility = if (loading) View.VISIBLE else View.GONE
+            btnPrimary.isEnabled = !loading
+            btnRestore.isEnabled = !loading
+        }
+
+        btnClose.setOnClickListener { dialog.dismiss() }
+
+        btnPrimary.setOnClickListener {
+            if (EfpsSubscriptionManager.isEfpsPremiumActive(this)) {
+                val url =
+                    "https://play.google.com/store/account/subscriptions?sku=${EfpsSubscriptionManager.PRODUCT_ID_EFPS_6M}&package=$packageName"
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }.onFailure {
+                    Toast.makeText(this, "Open Google Play -> Payments & subscriptions", Toast.LENGTH_SHORT).show()
+                }
+                dialog.dismiss()
+                return@setOnClickListener
+            }
+
+            setLoading(true)
+            EfpsSubscriptionManager.launchSubscriptionFlow(this) { success, message ->
+                if (!isFinishing) {
+                    setLoading(false)
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                    if (success) {
+                        smartSettingsManager.syncWithSubscription(this)
+                        updateSmartButtonUi()
+                        updateDrawerSubscriptionUi()
+                        if (::webViewManager.isInitialized) {
+                            webViewManager.updateSmartSettings()
+                        }
+                        if (dialog.isShowing) {
+                            refreshDialogUi()
+                        }
+                    }
+                }
+            }
+        }
+
+        btnRestore.setOnClickListener {
+            setLoading(true)
+            EfpsSubscriptionManager.syncEntitlement(this) { active ->
+                if (!isFinishing) {
+                    setLoading(false)
+                    smartSettingsManager.syncWithSubscription(this)
+                    updateSmartButtonUi()
+                    updateDrawerSubscriptionUi()
+                    if (::webViewManager.isInitialized) {
+                        webViewManager.updateSmartSettings()
+                    }
+                    if (dialog.isShowing) {
+                        refreshDialogUi()
+                    }
+                    if (active) {
+                        Toast.makeText(
+                            this,
+                            "eFPS 6-Month Premium Restored! Smart ON & Ad-Free.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        Toast.makeText(
+                            this,
+                            "No active Card 00 subscription found on this Google account.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+        }
+
+        refreshDialogUi()
+        EfpsSubscriptionManager.prefetchSubscriptionPrice(this) {
+            if (!isFinishing && dialog.isShowing) {
+                refreshDialogUi()
+            }
+        }
+        dialog.show()
     }
 
     private fun setupMantraManager() {
@@ -420,10 +590,22 @@ class EfpsSmartActivity : AppCompatActivity() {
         if (!isFinishing) {
             isEfpsSessionOpen = true
         }
+        smartSettingsManager.syncWithSubscription(this)
         updateSmartButtonUi()
+        updateDrawerSubscriptionUi()
         updateViewModeIcons(webViewManager.isDesktopMode())
         // Seamlessly update status without interrupting user
         mantraRDServiceManager.initStatus()
+        EfpsSubscriptionManager.syncEntitlement(this) {
+            if (!isFinishing) {
+                smartSettingsManager.syncWithSubscription(this)
+                updateSmartButtonUi()
+                updateDrawerSubscriptionUi()
+                if (::webViewManager.isInitialized) {
+                    webViewManager.updateSmartSettings()
+                }
+            }
+        }
     }
 
     override fun finish() {

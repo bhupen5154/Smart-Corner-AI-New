@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,8 +32,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,21 +44,31 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.efps.EfpsSmartActivity
+import com.example.efps.EfpsSubscriptionManager
 import com.example.ui.components.BannerAdView
 import com.example.ui.components.MrecAdView
+import com.example.ui.icons.AppIcons
 
 private val LauncherBg = Color(0xFF090D16)
 private val LauncherButtonGreen = Color(0xFF16A34A)
+private val PremiumPillBg = Color(0xFF14532D)
+private val PremiumGold = Color(0xFFFACC15)
 
 @Composable
 fun EfpsLauncherScreen(
     onBackClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val isEfpsPremium by EfpsSubscriptionManager.isPremiumFlow.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
-        com.example.utils.RewardedAdManager.loadAd(context)
+        EfpsSubscriptionManager.initAndSync(context) { active ->
+            if (!active) {
+                com.example.utils.RewardedAdManager.loadAd(context)
+            }
+        }
         withContext(Dispatchers.IO) {
             runCatching { InetAddress.getAllByName("efps.gujarat.gov.in") }
             runCatching { CookieManager.getInstance() }
@@ -97,11 +111,40 @@ fun EfpsLauncherScreen(
         ) {
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Center Button
-            Box(
+            // Center Button (+ Premium status pill when subscribed)
+            Column(
                 modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.Center
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
+                if (isEfpsPremium) {
+                    Surface(
+                        color = PremiumPillBg,
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.padding(bottom = 16.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.StarRate,
+                                contentDescription = null,
+                                tint = PremiumGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "eFPS 6-Month Premium • Ad-Free & Smart ON",
+                                color = PremiumGold,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                        }
+                    }
+                }
+
                 Button(
                     onClick = {
                         val intent = Intent(context, EfpsSmartActivity::class.java)
@@ -129,14 +172,18 @@ fun EfpsLauncherScreen(
                 }
             }
 
-            // Bottom Ads: MREC Ad + Normal Banner Ad
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                MrecAdView()
-                BannerAdView()
+            // Bottom Ads: Shown ONLY when Card 00 6-Month Subscription is NOT active
+            if (!isEfpsPremium) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MrecAdView()
+                    BannerAdView()
+                }
+            } else {
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }

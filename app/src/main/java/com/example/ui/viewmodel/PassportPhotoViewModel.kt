@@ -28,12 +28,15 @@ import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -121,6 +124,8 @@ class PassportPhotoViewModel : ViewModel() {
 
     private val _uiEvent = MutableSharedFlow<PassportUiEvent>()
     val uiEvent: SharedFlow<PassportUiEvent> = _uiEvent.asSharedFlow()
+
+    private var reprocessJob: Job? = null
 
     private val subjectSegmenter by lazy {
         val options = SubjectSegmenterOptions.Builder()
@@ -409,13 +414,22 @@ class PassportPhotoViewModel : ViewModel() {
     }
 
     fun updateZoom(zoom: Float) {
-        _uiState.value = _uiState.value.copy(zoomScale = zoom.coerceIn(0.5f, 3.0f))
-        reprocessImage()
+        _uiState.value = _uiState.value.copy(zoomScale = zoom.coerceIn(0.5f, 3.5f))
+        reprocessImage(debounceMs = 24L)
     }
 
     fun updatePan(panX: Float, panY: Float) {
         _uiState.value = _uiState.value.copy(panOffsetX = panX, panOffsetY = panY)
-        reprocessImage()
+        reprocessImage(debounceMs = 24L)
+    }
+
+    fun updateTransform(zoom: Float, panX: Float, panY: Float) {
+        _uiState.value = _uiState.value.copy(
+            zoomScale = zoom.coerceIn(0.5f, 3.5f),
+            panOffsetX = panX,
+            panOffsetY = panY
+        )
+        reprocessImage(debounceMs = 24L)
     }
 
     fun rotate(angleDegrees: Float) {
@@ -522,11 +536,17 @@ class PassportPhotoViewModel : ViewModel() {
         reprocessImage()
     }
 
-    fun reprocessImage() {
+    fun reprocessImage(debounceMs: Long = 0L) {
         val currentState = _uiState.value
         val original = currentState.originalBitmap ?: return
 
-        viewModelScope.launch(Dispatchers.IO) {
+        reprocessJob?.cancel()
+        reprocessJob = viewModelScope.launch(Dispatchers.IO) {
+            if (debounceMs > 0L) {
+                delay(debounceMs)
+            }
+            if (!isActive) return@launch
+
             _uiState.value = _uiState.value.copy(isProcessing = true)
 
             // Step 1: Handle background removal if enabled
@@ -535,9 +555,11 @@ class PassportPhotoViewModel : ViewModel() {
             } else {
                 original
             }
+            if (!isActive) return@launch
 
             // Step 2: Crop single passport photo based on size & face bounds & zoom/pan
             val singlePhoto = createSinglePassportPhoto(baseBitmap, currentState)
+            if (!isActive) return@launch
 
             // Step 3: Render sheet or single result
             val finalRender = when (currentState.selectedSize) {
@@ -549,6 +571,7 @@ class PassportPhotoViewModel : ViewModel() {
                 PassportSize.SHEET_A5 -> createSheetLayout(singlePhoto, columns = 4, rows = 4, canvasWidthPx = 1748, canvasHeightPx = 2480)
                 PassportSize.SHEET_A4 -> createSheetLayout(singlePhoto, columns = 4, rows = 8, canvasWidthPx = 2480, canvasHeightPx = 3508)
             }
+            if (!isActive) return@launch
 
             _uiState.value = _uiState.value.copy(
                 singlePassportBitmap = singlePhoto,

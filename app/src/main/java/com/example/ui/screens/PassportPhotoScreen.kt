@@ -529,8 +529,7 @@ private fun CropAndRightOptionsSection(
                                 currentZoom = newZoom
                                 currentPanX = newPanX
                                 currentPanY = newPanY
-                                viewModel.updateZoom(newZoom)
-                                viewModel.updatePan(newPanX, newPanY)
+                                viewModel.updateTransform(newZoom, newPanX, newPanY)
                             }
                         },
                     contentAlignment = Alignment.Center

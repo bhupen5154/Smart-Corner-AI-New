@@ -35,4 +35,21 @@
         android:textColor="#E0E0E0"
         android:textSize="13sp" />
 
+    <!-- Premium Active Badge (Visible only when Card 00 6M subscription is active) -->
+    <TextView
+        android:id="@+id/tvNavHeaderPremiumBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="#15803D"
+        android:paddingStart="10dp"
+        android:paddingTop="3dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="3dp"
+        android:text="@string/efps_badge_premium_active"
+        android:textColor="#FEF08A"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
 </LinearLayout>

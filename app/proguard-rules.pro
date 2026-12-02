@@ -2,7 +2,8 @@
 
 # General optimizations
 -dontusemixedcaseclassnames
--dontoptimize
+-optimizationpasses 2
+-allowaccessmodification
 
 # Keep annotations and generic signatures required for Room & Moshi reflection
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
@@ -17,26 +18,25 @@
 # Kotlin Coroutines
 -dontwarn kotlinx.coroutines.**
 
-# ML Kit (Face Detection, Text Recognition, Selfie Segmentation)
--keep class com.google.mlkit.** { *; }
+# ML Kit (Play Services AARs supply their own consumer ProGuard rules)
 -dontwarn com.google.mlkit.**
 
-# Google Play Services & AdMob
--keep class com.google.android.gms.ads.** { *; }
--keep class com.google.ads.** { *; }
+# Google Play Services, Billing & AdMob (AARs supply consumer ProGuard rules; keep reflection-only entries)
 -dontwarn com.google.android.gms.**
+-dontwarn com.google.ads.**
+-dontwarn com.android.billingclient.**
 
 # Retrofit, OkHttp, Moshi
 -dontwarn okhttp3.**
 -dontwarn retrofit2.**
 -dontwarn com.squareup.moshi.**
--keepclassmembers class * {
+-keepclassmembers,allowobfuscation class * {
     @com.squareup.moshi.* <fields>;
     @com.squareup.moshi.* <methods>;
 }
--keep class * extends com.squareup.moshi.JsonAdapter { *; }
--keepclassmembers class com.example.data.api.** { *; }
--keepclassmembers class com.example.data.model.** { *; }
+-keep,allowobfuscation class * extends com.squareup.moshi.JsonAdapter { *; }
+-keepclassmembers,allowobfuscation class com.example.data.api.** { *; }
+-keepclassmembers,allowobfuscation class com.example.data.model.** { *; }
 
 # Room Database
 -keep class * extends androidx.room.RoomDatabase
@@ -55,6 +55,3 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
-
-# Keep eFPS Smart components
--keep class com.example.efps.** { *; }
