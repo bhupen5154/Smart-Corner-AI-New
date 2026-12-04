@@ -411,7 +411,7 @@ object EfpsSubscriptionManager {
         when (efpsPurchase.purchaseState) {
             Purchase.PurchaseState.PURCHASED -> {
                 saveEntitlementState(context, active = true, purchase = efpsPurchase)
-                SmartSettingsManager(context).syncWithSubscription(context)
+                SmartSettingsManager(context).isMasterEnabled = true
                 acknowledgeIfNeeded(efpsPurchase)
                 if (fromUserPurchase) {
                     notifyPurchaseResult(

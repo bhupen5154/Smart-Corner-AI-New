@@ -2,345 +2,187 @@ package com.example.efps
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.http.SslError
-import android.os.Build
-import android.os.Bundle
-import android.util.Log
-import android.view.View
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.util.Base64
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.ByteArrayInputStream
-import java.io.InputStreamReader
-import java.io.OutputStream
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.Socket
+import android.widget.Toast
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import java.net.HttpURLConnection
+import java.net.URL
 import java.nio.charset.StandardCharsets
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
-/**
- * Manages the Android WebView for the Gujarat eFPS Portal.
- * Handles DOM storage, JavaScript execution, cookie persistence,
- * network error handling, and seamlessly bridges web calls (Fetch, XHR, and HTTP 127.0.0.1:11100-11120)
- * to the genuine Mantra MFS110 RD Service Manager without forcing or interrupting the user.
- */
 class WebViewManager(
-    private val activity: Activity,
+    private val activity: AppCompatActivity,
     private val webView: WebView,
     private val mantraManager: MantraRDServiceManager,
     private val smartSettingsManager: SmartSettingsManager,
     private val profileCredentialsManager: ProfileCredentialsManager,
-    private val onPageLoadingChanged: (Boolean, Int) -> Unit,
-    private val onNetworkError: (Boolean, String) -> Unit
+    private val onPageLoadingChanged: (isLoading: Boolean, progress: Int) -> Unit,
+    private val onNetworkError: (isError: Boolean, message: String?) -> Unit
 ) {
+
     companion object {
-        private const val TAG = "WebViewManager"
-        const val RD_DEFAULT_PORT = 11100
-        const val JAVASCRIPT_INTERFACE_NAME = "AndroidRDBridge"
-
-        // Pure standard Desktop PC User Agent (Windows 10 Chrome Desktop)
-        const val DESKTOP_USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-
-        // Pure standard Mobile Phone User Agent (Chrome Android Mobile)
-        const val MOBILE_USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 10; K; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
-
-        private val LITE_REQUEST_HEADERS = mapOf(
-            "Save-Data" to "on",
-            "DPR" to "1"
-        )
-
-        // Valid 1x1 transparent GIF (43 bytes) to instantly short-circuit heavy decorative/3rd-party images
-        private val TINY_1X1_GIF = byteArrayOf(
-            0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00,
-            0x80.toByte(), 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(),
-            0x21, 0xF9.toByte(), 0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x2C, 0x00, 0x00,
-            0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3B
-        )
-
-        private val BLOCKED_EXTENSIONS = listOf(
-            ".woff2", ".woff", ".ttf", ".otf", ".eot",
-            ".mp4", ".m4v", ".webm", ".mkv", ".avi", ".mov", ".m3u8", ".ts",
-            ".mp3", ".wav", ".ogg", ".aac", ".flac",
-            ".map", ".ico", ".swf", ".lottie", ".webmanifest"
-        )
-
-        private val IMAGE_EXTENSIONS = listOf(
-            ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp", ".jfif"
-        )
-
-        private val ESSENTIAL_IMAGE_KEYWORDS = listOf(
-            "captcha", "otp", "qr", "barcode", "verify", "challenge",
-            "security", "mantra", "thumb", "finger", "biometric", "bill", "print", "receipt"
-        )
-
-        private val DECORATIVE_IMAGE_KEYWORDS = listOf(
-            "banner", "slider", "carousel", "hero", "wallpaper",
-            "background", "bg-", "bg_", "promo", "ads/", "/ads", "avatar",
-            "thumbnail", "poster", "emblem", "photo", "gallery", "cover",
-            "splash", "loader", "spinner", "header", "footer", "flag", "social", "share"
-        )
-
-        private val BLOCKED_TRACKER_HOSTS = listOf(
-            "fonts.googleapis.com",
-            "fonts.gstatic.com",
-            "use.typekit.net",
-            "use.fontawesome.com",
-            "kit.fontawesome.com",
-            "maps.googleapis.com",
-            "maps.gstatic.com",
-            "youtube.com",
-            "youtu.be",
-            "ytimg.com",
-            "doubleclick.net",
-            "googlesyndication.com",
-            "google-analytics.com",
-            "googletagmanager.com",
-            "googleadservices.com",
-            "adservice.google.",
-            "connect.facebook.net",
-            "facebook.com",
-            "platform.twitter.com",
-            "ads-twitter.com",
-            "platform.linkedin.com",
-            "hotjar.com",
-            "clarity.ms",
-            "intercom.io",
-            "tawk.to",
-            "crisp.chat",
-            "onesignal.com",
-            "onesignal.",
-            "sentry.io",
-            "mixpanel.com",
-            "segment.io",
-            "amplitude.",
-            "newrelic.com",
-            "nr-data.net",
-            "datadoghq.",
-            "fullstory.com",
-            "mouseflow.com",
-            "luckyorange.com",
-            "zopim.com",
-            "zendesk.com",
-            "freshchat.com",
-            "hubspot.com",
-            "scorecardresearch.com",
-            "quantserve.com",
-            "taboola.com",
-            "outbrain.com",
-            "criteo.",
-            "pubmatic.",
-            "rubiconproject.",
-            "openx.",
-            "adnxs.",
-            "mc.yandex.ru",
-            "yandex.ru",
-            "bat.bing.com",
-            "gravatar.com",
-            "lottiefiles.com",
-            "branch.io",
-            "appsflyer.com",
-            "adjust.com",
-            "bugsnag.com",
-            "rollbar.com",
-            "snapchat.com",
-            "tiktok.com",
-            "vk.com",
-            "player.vimeo.com"
-        )
+        private const val DESKTOP_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        private const val DEFAULT_KEEP_ALIVE_URL =
+            "https://efps.gujarat.gov.in/webBillingApp6/Home/UserHome"
     }
 
-    private var localHttpServer: LocalRdHttpServer? = null
-    private val executor = Executors.newCachedThreadPool()
-    private var isDesktopMode = false
-    private var mobileUserAgent: String = MOBILE_USER_AGENT
-    private var lastEarlySpeedUrl: String? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var keepAliveScheduler: ScheduledExecutorService? = null
+    private var keepAliveWakeLock: PowerManager.WakeLock? = null
+
+    private var desktopMode = false
+    private var isCaptureRunning = false
+    private var isRdQueryRunning = false
+    private var lastDeviceInfo = ""
+    private var lastRdServiceInfo = ""
     @Volatile
-    private var currentMainHost: String = "efps.gujarat.gov.in"
+    private var currentActiveUrl: String = DEFAULT_KEEP_ALIVE_URL
+
+    private val rdInfoLauncher: ActivityResultLauncher<Intent> =
+        activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            isRdQueryRunning = false
+            webView.onResume()
+            webView.resumeTimers()
+
+            val data = result.data
+            if (result.resultCode == Activity.RESULT_OK && data != null) {
+                val rdInfo = data.getStringExtra("RD_SERVICE_INFO")
+                val devInfo = data.getStringExtra("DEVICE_INFO")
+                if (!rdInfo.isNullOrEmpty()) {
+                    lastRdServiceInfo = rdInfo
+                }
+                if (!devInfo.isNullOrEmpty()) {
+                    lastDeviceInfo = devInfo
+                }
+                val rdB64 = toBase64(lastRdServiceInfo)
+                val devB64 = toBase64(lastDeviceInfo)
+                webView.evaluateJavascript(
+                    "if(window.onAndroidRdInfoB64) window.onAndroidRdInfoB64('$rdB64', '$devB64');",
+                    null
+                )
+                Toast.makeText(activity, "Mantra READY!", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(
+                    activity,
+                    "Mantra RD Service જવાબ આપતી નથી (OTG ચેક કરો)",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+    private val rdCaptureLauncher: ActivityResultLauncher<Intent> =
+        activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            isCaptureRunning = false
+            mainHandler.removeCallbacksAndMessages(null)
+            webView.onResume()
+            webView.resumeTimers()
+
+            val data = result.data
+            if (result.resultCode == Activity.RESULT_OK && data != null) {
+                val pidData = data.getStringExtra("PID_DATA")
+                if (!pidData.isNullOrEmpty()) {
+                    val pidB64 = toBase64(pidData)
+                    webView.postDelayed({
+                        webView.evaluateJavascript(
+                            "if(window.onAndroidRdCaptureB64) window.onAndroidRdCaptureB64('$pidB64');",
+                            null
+                        )
+                    }, 450L)
+                } else {
+                    webView.evaluateJavascript(
+                        "if(window.onAndroidRdCaptureCancel) window.onAndroidRdCaptureCancel();",
+                        null
+                    )
+                    Toast.makeText(
+                        activity,
+                        "Mantra માંથી ડેટા મળ્યો નથી, ફરી પ્રયાસ કરો.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } else {
+                webView.evaluateJavascript(
+                    "if(window.onAndroidRdCaptureCancel) window.onAndroidRdCaptureCancel();",
+                    null
+                )
+                Toast.makeText(activity, "ફિંગરપ્રિન્ટ રદ થઈ.", Toast.LENGTH_SHORT).show()
+            }
+        }
 
     init {
         configureWebView()
-        startLocalHttpServer()
+        startNativeSessionKeepAlive()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView() {
-        val settings = webView.settings
-
-        // Enable hardware acceleration layer & skip expensive overscroll/fading edge overdraw
-        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        webView.overScrollMode = View.OVER_SCROLL_NEVER
-        webView.isVerticalFadingEdgeEnabled = false
-        webView.isHorizontalFadingEdgeEnabled = false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            @Suppress("DEPRECATION")
+            databaseEnabled = true
+            useWideViewPort = true
+            loadWithOverviewMode = desktopMode
+            builtInZoomControls = true
+            displayZoomControls = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            userAgentString = DESKTOP_USER_AGENT
         }
 
-        // Ultra-fast & low-data Lite rendering optimizations
-        @Suppress("DEPRECATION")
-        settings.setRenderPriority(WebSettings.RenderPriority.HIGH)
-        settings.cacheMode = WebSettings.LOAD_DEFAULT
-        settings.layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            settings.safeBrowsingEnabled = false
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(webView, true)
         }
-        settings.offscreenPreRaster = false
-        settings.setNeedInitialFocus(false)
-        settings.javaScriptCanOpenWindowsAutomatically = false
-        settings.setSupportMultipleWindows(false)
-        settings.mediaPlaybackRequiresUserGesture = true
-        @Suppress("DEPRECATION")
-        settings.saveFormData = false
-        settings.setGeolocationEnabled(false)
 
-        // Enable core web capabilities required by Gujarat eFPS portal
-        settings.javaScriptEnabled = true
-        settings.domStorageEnabled = true
-        @Suppress("DEPRECATION")
-        settings.databaseEnabled = true
-        settings.loadsImagesAutomatically = true
-        settings.blockNetworkImage = false
+        webView.addJavascriptInterface(MantraRdBridge(), "AndroidMantraBridge")
 
-        // Zoom controls
-        settings.setSupportZoom(true)
-        settings.builtInZoomControls = true
-        settings.displayZoomControls = false
-
-        // Cache and Network settings
-        settings.allowFileAccess = false
-        settings.allowContentAccess = true
-
-        // Mixed content: Essential for allowing HTTPS efps.gujarat.gov.in to call http://127.0.0.1:11100
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-
-        mobileUserAgent = MOBILE_USER_AGENT
-
-        // DEFAULT IS STRICTLY PHONE VIEW (Mobile Mode)
-        isDesktopMode = false
-        applyPhoneView()
-
-        // Cookie management
-        val cookieManager = CookieManager.getInstance()
-        cookieManager.setAcceptCookie(true)
-        cookieManager.setAcceptThirdPartyCookies(webView, true)
-
-        // Register native JavaScript Interface bridge
-        val bridge = RDJavascriptBridge()
-        webView.addJavascriptInterface(bridge, JAVASCRIPT_INTERFACE_NAME)
-        webView.addJavascriptInterface(bridge, "Android")
-        webView.addJavascriptInterface(bridge, "MantraRD")
-
-        // Setup custom WebViewClient
         webView.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(
-                view: WebView?,
-                request: WebResourceRequest?
-            ): WebResourceResponse? {
-                if (request == null || request.isForMainFrame) {
-                    return super.shouldInterceptRequest(view, request)
-                }
-                if (!request.method.equals("GET", ignoreCase = true)) {
-                    return super.shouldInterceptRequest(view, request)
-                }
-                val rawUrl = request.url?.toString() ?: return super.shouldInterceptRequest(view, request)
-                val lowerUrl = rawUrl.lowercase()
-
-                // Never intercept local Mantra RD Service requests
-                if (lowerUrl.contains("127.0.0.1") || lowerUrl.contains("localhost")) {
-                    return super.shouldInterceptRequest(view, request)
-                }
-
-                // Block heavy third-party fonts, analytics, ads, maps, video, and chat widgets on any website
-                val host = request.url?.host?.lowercase() ?: ""
-                if (host.isNotEmpty() && BLOCKED_TRACKER_HOSTS.any { host.contains(it) }) {
-                    return WebResourceResponse(
-                        "text/plain",
-                        "utf-8",
-                        ByteArrayInputStream(ByteArray(0))
-                    )
-                }
-
-                // Strip query string to inspect clean file extension
-                val cleanPath = lowerUrl.substringBefore('?').substringBefore('#')
-                if (BLOCKED_EXTENSIONS.any { cleanPath.endsWith(it) } ||
-                    cleanPath.contains("animate.min.css") ||
-                    cleanPath.contains("animate.css")
-                ) {
-                    return WebResourceResponse(
-                        "text/plain",
-                        "utf-8",
-                        ByteArrayInputStream(ByteArray(0))
-                    )
-                }
-
-                // Ultra-Lite Image Filter: block 3rd-party, decorative, and non-essential heavy images
-                // (never touch CAPTCHA/OTP/QR/Barcode/Biometric/Bill/Print/Receipt)
-                val isImageReq = IMAGE_EXTENSIONS.any { cleanPath.endsWith(it) } ||
-                    request.requestHeaders["Accept"]?.lowercase()?.startsWith("image/") == true
-                if (isImageReq && !ESSENTIAL_IMAGE_KEYWORDS.any { lowerUrl.contains(it) }) {
-                    val mainHost = currentMainHost
-                    val isThirdParty = host.isNotEmpty() && mainHost.isNotEmpty() &&
-                        host != mainHost && !host.endsWith(".$mainHost") && !mainHost.endsWith(".$host")
-                    val isDecorative = DECORATIVE_IMAGE_KEYWORDS.any { lowerUrl.contains(it) }
-                    val isNonGovGeneralSite = mainHost.isNotEmpty() && !mainHost.contains("gujarat.gov.in")
-                    if (isThirdParty || isDecorative || isNonGovGeneralSite) {
-                        return WebResourceResponse(
-                            "image/gif",
-                            null,
-                            ByteArrayInputStream(TINY_1X1_GIF)
-                        )
-                    }
-                }
-
-                return super.shouldInterceptRequest(view, request)
-            }
-
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                runCatching {
-                    val parsedHost = android.net.Uri.parse(url)?.host?.lowercase()
-                    if (!parsedHost.isNullOrBlank()) {
-                        currentMainHost = parsedHost
-                    }
+                if (!url.isNullOrBlank()) {
+                    currentActiveUrl = url
                 }
+                onNetworkError(false, null)
                 onPageLoadingChanged(true, 10)
-                onNetworkError(false, "")
-                injectSpeedOptimizations(view)
-                injectViewportMode(view)
-                injectMantraRdBridge(view)
-                injectSmartClicker(view)
-            }
-
-            override fun onPageCommitVisible(view: WebView?, url: String?) {
-                super.onPageCommitVisible(view, url)
-                injectSpeedOptimizations(view)
-                injectViewportMode(view)
-                injectMantraRdBridge(view)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
+                if (!url.isNullOrBlank()) {
+                    currentActiveUrl = url
+                }
                 onPageLoadingChanged(false, 100)
-                injectSpeedOptimizations(view)
-                injectViewportMode(view)
-                injectMantraRdBridge(view)
-                injectSmartClicker(view)
-                injectProfileCredentials(view)
                 CookieManager.getInstance().flush()
+                if (view != null) {
+                    injectAndroidRdInterceptor(view)
+                    injectAutoClickAndKeepAlive()
+                    if (desktopMode) {
+                        applyDesktopViewport(view)
+                    } else {
+                        injectMobileAppUI(view)
+                    }
+                    autoFillProfileCredentials()
+                }
             }
 
             override fun onReceivedError(
@@ -350,9 +192,8 @@ class WebViewManager(
             ) {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
-                    val desc = error?.description?.toString() ?: "Network connection failed"
-                    Log.e(TAG, "WebView main frame error: $desc")
-                    onNetworkError(true, desc)
+                    onPageLoadingChanged(false, 100)
+                    onNetworkError(true, error?.description?.toString())
                 }
             }
 
@@ -369,51 +210,36 @@ class WebViewManager(
                 view: WebView?,
                 request: WebResourceRequest?
             ): Boolean {
-                val url = request?.url?.toString() ?: return false
-                return !(url.startsWith("http://") || url.startsWith("https://"))
+                return false
             }
         }
 
-        // Setup custom WebChromeClient
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                super.onProgressChanged(view, newProgress)
-                if (newProgress in 20..85) {
-                    val currentUrl = view?.url
-                    if (!currentUrl.isNullOrBlank() && currentUrl != lastEarlySpeedUrl) {
-                        lastEarlySpeedUrl = currentUrl
-                        injectSpeedOptimizations(view)
-                    }
-                } else if (newProgress >= 100) {
-                    lastEarlySpeedUrl = null
-                }
                 onPageLoadingChanged(newProgress < 100, newProgress)
             }
         }
     }
 
     fun loadUrl(url: String) {
-        webView.loadUrl(url, LITE_REQUEST_HEADERS)
-    }
-
-    fun saveState(outState: Bundle): Boolean {
-        return webView.saveState(outState) != null
-    }
-
-    fun restoreState(savedInstanceState: Bundle): Boolean {
-        return webView.restoreState(savedInstanceState) != null
+        currentActiveUrl = url
+        onNetworkError(false, null)
+        webView.loadUrl(url)
     }
 
     fun reload() {
-        onNetworkError(false, "")
+        lastRdServiceInfo = ""
+        lastDeviceInfo = ""
+        isRdQueryRunning = false
+        isCaptureRunning = false
+        mainHandler.removeCallbacksAndMessages(null)
+        onNetworkError(false, null)
         webView.reload()
     }
 
     fun clearCacheAndReload() {
         webView.clearCache(true)
-        val cookieManager = CookieManager.getInstance()
-        cookieManager.removeAllCookies(null)
-        cookieManager.flush()
+        webView.clearHistory()
         reload()
     }
 
@@ -425,554 +251,498 @@ class WebViewManager(
         }
     }
 
-    fun applyPhoneView() {
-        val settings = webView.settings
-        settings.userAgentString = MOBILE_USER_AGENT
-        settings.useWideViewPort = true
-        settings.loadWithOverviewMode = true
-        settings.setSupportZoom(true)
-        settings.builtInZoomControls = true
-        settings.displayZoomControls = false
-    }
-
-    fun applyDesktopView() {
-        val settings = webView.settings
-        settings.userAgentString = DESKTOP_USER_AGENT
-        settings.useWideViewPort = true
-        settings.loadWithOverviewMode = true
-        settings.setSupportZoom(true)
-        settings.builtInZoomControls = true
-        settings.displayZoomControls = false
-    }
+    fun isDesktopMode(): Boolean = desktopMode
 
     fun setDesktopMode(enabled: Boolean) {
-        if (isDesktopMode == enabled) return
-        isDesktopMode = enabled
-        if (enabled) {
-            applyDesktopView()
-        } else {
-            applyPhoneView()
+        desktopMode = enabled
+        webView.settings.apply {
+            useWideViewPort = true
+            loadWithOverviewMode = enabled
+            userAgentString = DESKTOP_USER_AGENT
         }
-        injectViewportMode(webView)
+        webView.setInitialScale(0)
         reload()
-    }
-
-    fun isDesktopMode(): Boolean = isDesktopMode
-
-    private fun injectViewportMode(view: WebView?) {
-        val js = if (isDesktopMode) {
-            """
-                (function() {
-                    try {
-                        let meta = document.querySelector('meta[name="viewport"]');
-                        if (!meta) {
-                            meta = document.createElement('meta');
-                            meta.name = 'viewport';
-                            (document.head || document.documentElement).appendChild(meta);
-                        }
-                        meta.setAttribute('content', 'width=1200, initial-scale=0.32, user-scalable=yes');
-                        if (document.body) {
-                            document.body.style.minWidth = '1200px';
-                        }
-                    } catch(e) {}
-                })();
-            """.trimIndent()
-        } else {
-            """
-                (function() {
-                    try {
-                        let meta = document.querySelector('meta[name="viewport"]');
-                        if (meta) {
-                            meta.setAttribute('content', 'width=device-width, initial-scale=1.0, user-scalable=yes');
-                        }
-                        if (document.body) {
-                            document.body.style.minWidth = '';
-                        }
-                    } catch(e) {}
-                })();
-            """.trimIndent()
-        }
-        view?.evaluateJavascript(js, null)
-    }
-
-    private fun injectSpeedOptimizations(view: WebView?) {
-        val speedJs = """
-            (function() {
-                try {
-                    if (!document.getElementById('_efps_ultra_speed')) {
-                        const style = document.createElement('style');
-                        style.id = '_efps_ultra_speed';
-                        style.textContent = `
-                            * {
-                                text-rendering: optimizeSpeed !important;
-                                image-rendering: pixelated !important;
-                                -webkit-tap-highlight-color: transparent !important;
-                                box-shadow: none !important;
-                                text-shadow: none !important;
-                                backdrop-filter: none !important;
-                                -webkit-backdrop-filter: none !important;
-                                filter: none !important;
-                                will-change: auto !important;
-                                scroll-behavior: auto !important;
-                            }
-                            body, header, footer, section, aside, nav, .hero, .banner, .carousel, .slider, .card, .panel, .jumbotron {
-                                background-image: none !important;
-                            }
-                            *, *::before, *::after {
-                                animation: none !important;
-                                animation-duration: 0s !important;
-                                transition: none !important;
-                                transition-duration: 0s !important;
-                            }
-                            video, audio, source, track, iframe[src*="doubleclick"], iframe[src*="googlesyndication"], iframe[src*="youtube.com"], iframe[src*="vimeo.com"], iframe[src*="facebook.com"], iframe[src*="twitter.com"] {
-                                display: none !important;
-                            }
-                        `;
-                        (document.head || document.documentElement).appendChild(style);
-                    }
-
-                    const applyLiteDomPass = () => {
-                        try {
-                            document.querySelectorAll('link[rel="prefetch"], link[rel="prerender"], link[rel="preload"], link[rel="dns-prefetch"], link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"], link[rel="manifest"]').forEach((l) => {
-                                l.remove();
-                            });
-                            document.querySelectorAll('link[rel="stylesheet"]').forEach((l) => {
-                                const href = (l.getAttribute('href') || '').toLowerCase();
-                                if (href.includes('fonts.googleapis.com') || href.includes('fonts.gstatic.com') || href.includes('animate')) {
-                                    l.remove();
-                                }
-                            });
-                            document.querySelectorAll('picture source').forEach((s) => s.remove());
-
-                            document.querySelectorAll('img, source').forEach((el) => {
-                                if (el.hasAttribute('srcset')) el.removeAttribute('srcset');
-                                if (el.hasAttribute('sizes')) el.removeAttribute('sizes');
-                                if (el.tagName === 'IMG') {
-                                    const src = (el.getAttribute('src') || '').toLowerCase();
-                                    const alt = (el.getAttribute('alt') || '').toLowerCase();
-                                    const cls = (el.className || '').toString().toLowerCase();
-                                    const id = (el.id || '').toLowerCase();
-                                    const isEssential = src.includes('captcha') || src.includes('otp') || src.includes('qr') ||
-                                        src.includes('barcode') || src.includes('verify') || src.includes('bill') ||
-                                        src.includes('print') || src.includes('receipt') ||
-                                        alt.includes('captcha') || cls.includes('captcha') || id.includes('captcha');
-                                    if (!isEssential) {
-                                        el.setAttribute('loading', 'lazy');
-                                        el.setAttribute('decoding', 'async');
-                                        try { el.fetchPriority = 'low'; } catch(e) {}
-
-                                        if (!el.dataset.efpsLiteDone) {
-                                            const downscaleImg = () => {
-                                                if (el.dataset.efpsLiteDone) return;
-                                                el.dataset.efpsLiteDone = '1';
-                                                try {
-                                                    if (el.naturalWidth > 80 || el.naturalHeight > 80) {
-                                                        const cw = Math.max(24, Math.floor(el.naturalWidth * 0.20));
-                                                        const ch = Math.max(24, Math.floor(el.naturalHeight * 0.20));
-                                                        const canvas = document.createElement('canvas');
-                                                        canvas.width = cw;
-                                                        canvas.height = ch;
-                                                        const ctx = canvas.getContext('2d');
-                                                        if (ctx) {
-                                                            ctx.imageSmoothingEnabled = false;
-                                                            ctx.drawImage(el, 0, 0, cw, ch);
-                                                            const lowRes = canvas.toDataURL('image/jpeg', 0.15);
-                                                            if (lowRes && lowRes.length > 32) {
-                                                                el.src = lowRes;
-                                                            }
-                                                        }
-                                                    }
-                                                } catch(e) {}
-                                            };
-                                            if (el.complete && el.naturalWidth > 0) {
-                                                downscaleImg();
-                                            } else {
-                                                el.addEventListener('load', downscaleImg, { once: true });
-                                            }
-                                        }
-                                    }
-                                }
-                            });
-                            document.querySelectorAll('video, audio').forEach((m) => {
-                                try { m.preload = 'none'; m.pause(); m.removeAttribute('src'); } catch(e) {}
-                            });
-                        } catch(e) {}
-                    };
-
-                    applyLiteDomPass();
-
-                    if (!window._efps_speed_observer && window.MutationObserver) {
-                        let speedTimer = null;
-                        window._efps_speed_observer = new MutationObserver(() => {
-                            if (speedTimer) clearTimeout(speedTimer);
-                            speedTimer = setTimeout(applyLiteDomPass, 250);
-                        });
-                        window._efps_speed_observer.observe(document.documentElement || document.body, {
-                            childList: true,
-                            subtree: true
-                        });
-                    }
-                } catch(e) {}
-            })();
-        """.trimIndent()
-        view?.evaluateJavascript(speedJs, null)
-    }
-
-    private fun injectSmartClicker(view: WebView?) {
-        val script = smartSettingsManager.getInjectedScript()
-        view?.evaluateJavascript(script, null)
-    }
-
-    private fun injectProfileCredentials(view: WebView?) {
-        if (profileCredentialsManager.hasSavedCredentials()) {
-            val script = profileCredentialsManager.getAutoFillScript()
-            view?.evaluateJavascript(script, null)
-        }
-    }
-
-    fun autoFillProfileCredentials() {
-        val script = profileCredentialsManager.getAutoFillScript()
-        activity.runOnUiThread {
-            webView.evaluateJavascript(script, null)
-        }
     }
 
     fun updateSmartSettings() {
         val settingsJson = smartSettingsManager.getSettingsJsonString()
-        val js = """
-            if (typeof window._efps_update_settings === 'function') {
-                window._efps_update_settings($settingsJson);
-            } else if (typeof window._efps_run_smart === 'function') {
-                window._efps_smart_settings = $settingsJson;
-                window._efps_run_smart();
-            } else {
-                ${smartSettingsManager.getInjectedScript()}
-            }
-        """.trimIndent()
-        activity.runOnUiThread {
-            webView.evaluateJavascript(js, null)
+        val fullScript = smartSettingsManager.getInjectedScript()
+        webView.evaluateJavascript(
+            "if (typeof window._efps_update_settings === 'function') { window._efps_update_settings($settingsJson); } else { $fullScript }",
+            null
+        )
+    }
+
+    fun autoFillProfileCredentials() {
+        if (profileCredentialsManager.hasCredentials()) {
+            webView.evaluateJavascript(profileCredentialsManager.buildAutoFillScript(), null)
         }
     }
 
-    private fun injectMantraRdBridge(view: WebView?) {
-        val js = """
-            (function() {
-                if (window._mantra_rd_injected) return;
-                window._mantra_rd_injected = true;
-
-                window._rdCallbacks = {};
-                window.resolveRdCapture = function(id, responseXml) {
-                    if (window._rdCallbacks && window._rdCallbacks[id]) {
-                        window._rdCallbacks[id](responseXml);
-                        delete window._rdCallbacks[id];
-                    }
-                };
-
-                function isRdServiceUrl(url) {
-                    if (!url) return false;
-                    return url.includes('127.0.0.1') || url.includes('localhost');
-                }
-
-                // Intercept Fetch API
-                const _origFetch = window.fetch;
-                window.fetch = async function(...args) {
-                    const input = args[0];
-                    const init = args[1] || {};
-                    const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-                    const method = (init.method || 'GET').toUpperCase();
-
-                    if (isRdServiceUrl(url)) {
-                        if (method === 'CAPTURE' || url.includes('/rd/capture') || url.includes('/capture')) {
-                            const pidOptions = init.body || '';
-                            return new Promise((resolve) => {
-                                const cbId = 'rd_fetch_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
-                                window._rdCallbacks[cbId] = function(capturedXml) {
-                                    resolve(new Response(capturedXml, {
-                                        status: 200,
-                                        headers: { 'Content-Type': 'text/xml', 'Access-Control-Allow-Origin': '*' }
-                                    }));
-                                };
-                                window.AndroidRDBridge.capture(pidOptions, cbId);
-                            });
-                        }
-
-                        if (method === 'DEVICEINFO' || url.includes('/rd/info') || url.includes('/info')) {
-                            const xml = window.AndroidRDBridge.getDeviceInfo();
-                            return new Response(xml, {
-                                status: 200,
-                                headers: { 'Content-Type': 'text/xml', 'Access-Control-Allow-Origin': '*' }
-                            });
-                        }
-
-                        const discoveryXml = window.AndroidRDBridge.getRdServiceDiscovery();
-                        return new Response(discoveryXml, {
-                            status: 200,
-                            headers: { 'Content-Type': 'text/xml', 'Access-Control-Allow-Origin': '*' }
-                        });
-                    }
-                    return _origFetch.apply(this, args);
-                };
-
-                // Intercept XMLHttpRequest
-                const _OrigXHR = window.XMLHttpRequest;
-                window.XMLHttpRequest = function() {
-                    const xhr = new _OrigXHR();
-                    let _reqMethod = 'GET';
-                    let _reqUrl = '';
-
-                    const _origOpen = xhr.open;
-                    xhr.open = function(method, url, async, user, password) {
-                        _reqMethod = (method || 'GET').toUpperCase();
-                        _reqUrl = url || '';
-                        return _origOpen.apply(xhr, arguments);
-                    };
-
-                    const _origSend = xhr.send;
-                    xhr.send = function(body) {
-                        if (isRdServiceUrl(_reqUrl)) {
-                            if (_reqMethod === 'CAPTURE' || _reqUrl.includes('/rd/capture') || _reqUrl.includes('/capture')) {
-                                const cbId = 'rd_xhr_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
-                                window._rdCallbacks[cbId] = function(capturedXml) {
-                                    Object.defineProperty(xhr, 'status', { value: 200, configurable: true });
-                                    Object.defineProperty(xhr, 'responseText', { value: capturedXml, configurable: true });
-                                    Object.defineProperty(xhr, 'responseXML', { value: new DOMParser().parseFromString(capturedXml, 'text/xml'), configurable: true });
-                                    Object.defineProperty(xhr, 'readyState', { value: 4, configurable: true });
-                                    xhr.dispatchEvent(new Event('readystatechange'));
-                                    xhr.dispatchEvent(new Event('load'));
-                                };
-                                window.AndroidRDBridge.capture(body || '', cbId);
-                                return;
-                            }
-
-                            if (_reqMethod === 'DEVICEINFO' || _reqUrl.includes('/rd/info') || _reqUrl.includes('/info')) {
-                                const xml = window.AndroidRDBridge.getDeviceInfo();
-                                setTimeout(() => {
-                                    Object.defineProperty(xhr, 'status', { value: 200, configurable: true });
-                                    Object.defineProperty(xhr, 'responseText', { value: xml, configurable: true });
-                                    Object.defineProperty(xhr, 'responseXML', { value: new DOMParser().parseFromString(xml, 'text/xml'), configurable: true });
-                                    Object.defineProperty(xhr, 'readyState', { value: 4, configurable: true });
-                                    xhr.dispatchEvent(new Event('readystatechange'));
-                                    xhr.dispatchEvent(new Event('load'));
-                                }, 5);
-                                return;
-                            }
-
-                            const xml = window.AndroidRDBridge.getRdServiceDiscovery();
-                            setTimeout(() => {
-                                Object.defineProperty(xhr, 'status', { value: 200, configurable: true });
-                                Object.defineProperty(xhr, 'responseText', { value: xml, configurable: true });
-                                Object.defineProperty(xhr, 'responseXML', { value: new DOMParser().parseFromString(xml, 'text/xml'), configurable: true });
-                                Object.defineProperty(xhr, 'readyState', { value: 4, configurable: true });
-                                xhr.dispatchEvent(new Event('readystatechange'));
-                                xhr.dispatchEvent(new Event('load'));
-                            }, 5);
-                            return;
-                        }
-                        return _origSend.apply(xhr, arguments);
-                    };
-                    return xhr;
-                };
-
-                // Direct Portal API Object
-                window.MantraRD = {
-                    getDiscovery: function() { return window.AndroidRDBridge.getRdServiceDiscovery(); },
-                    getInfo: function() { return window.AndroidRDBridge.getDeviceInfo(); },
-                    capture: function(pidOptions, callback) {
-                        const cbId = 'rd_direct_' + Date.now();
-                        window._rdCallbacks[cbId] = callback;
-                        window.AndroidRDBridge.capture(pidOptions || '', cbId);
-                    }
-                };
-            })();
-        """.trimIndent()
-
-        view?.evaluateJavascript(js, null)
+    fun onResume() {
+        webView.onResume()
+        webView.resumeTimers()
+        acquireWakeLock()
     }
 
-    inner class RDJavascriptBridge {
-        @JavascriptInterface
-        fun getRdServiceDiscovery(): String {
-            return mantraManager.getRdServiceDiscoveryXml()
-        }
-
-        @JavascriptInterface
-        fun getDeviceInfo(): String {
-            return mantraManager.getDeviceInfoXml()
-        }
-
-        @JavascriptInterface
-        fun getStatus(): String {
-            return mantraManager.getCurrentStatus().name
-        }
-
-        @JavascriptInterface
-        fun capture(pidOptions: String, callbackId: String) {
-            mantraManager.captureFingerprint(pidOptions) { resultXml ->
-                activity.runOnUiThread {
-                    val quotedXml = JSONObject.quote(resultXml)
-                    val js = "window.resolveRdCapture('$callbackId', $quotedXml);"
-                    webView.evaluateJavascript(js, null)
-                }
-            }
-        }
-    }
-
-    private fun startLocalHttpServer() {
-        try {
-            localHttpServer = LocalRdHttpServer(RD_DEFAULT_PORT, mantraManager)
-            executor.execute(localHttpServer)
-        } catch (e: Exception) {
-            Log.i(TAG, "Local RD HTTP server skipped (handled via JS Bridge or external service)")
-        }
-    }
-
-    private class LocalRdHttpServer(
-        private val port: Int,
-        private val mantraManager: MantraRDServiceManager
-    ) : Runnable {
-        private var serverSocket: ServerSocket? = null
-        private var isRunning = true
-
-        override fun run() {
-            try {
-                serverSocket = ServerSocket(port, 50, InetAddress.getByName("127.0.0.1"))
-                Log.i(TAG, "Local fallback server listening on 127.0.0.1:$port")
-                while (isRunning && serverSocket != null && !serverSocket!!.isClosed) {
-                    val clientSocket = serverSocket!!.accept()
-                    handleClient(clientSocket)
-                }
-            } catch (e: Exception) {
-                Log.i(TAG, "Port $port active by official Mantra service or system; bridge will handle via WebView JS.")
-            }
-        }
-
-        private fun handleClient(socket: Socket) {
-            Thread {
-                try {
-                    socket.soTimeout = 15000
-                    val reader = BufferedReader(InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8))
-                    val out = socket.getOutputStream()
-
-                    val requestLine = reader.readLine() ?: return@Thread
-                    val tokens = requestLine.split(" ")
-                    if (tokens.size < 2) return@Thread
-
-                    val method = tokens[0].uppercase()
-                    val path = tokens[1]
-
-                    var contentLength = 0
-                    var line = reader.readLine()
-                    while (!line.isNullOrBlank()) {
-                        if (line.lowercase().startsWith("content-length:")) {
-                            contentLength = line.substring(15).trim().toIntOrNull() ?: 0
-                        }
-                        line = reader.readLine()
-                    }
-
-                    val body = if (contentLength > 0) {
-                        val bodyChars = CharArray(contentLength)
-                        var read = 0
-                        while (read < contentLength) {
-                            val r = reader.read(bodyChars, read, contentLength - read)
-                            if (r == -1) break
-                            read += r
-                        }
-                        String(bodyChars, 0, read)
-                    } else {
-                        ""
-                    }
-
-                    if (method == "OPTIONS") {
-                        sendHttpResponse(out, 200, "OK", "text/plain", "")
-                        socket.close()
-                        return@Thread
-                    }
-
-                    if (method == "RDSERVICE" || path == "/" || path == "/rd/status") {
-                        val xml = mantraManager.getRdServiceDiscoveryXml()
-                        sendHttpResponse(out, 200, "OK", "text/xml", xml)
-                        socket.close()
-                        return@Thread
-                    }
-
-                    if (method == "DEVICEINFO" || path.startsWith("/rd/info")) {
-                        val xml = mantraManager.getDeviceInfoXml()
-                        sendHttpResponse(out, 200, "OK", "text/xml", xml)
-                        socket.close()
-                        return@Thread
-                    }
-
-                    if (method == "CAPTURE" || path.startsWith("/rd/capture")) {
-                        val latch = CountDownLatch(1)
-                        var captureResultXml = ""
-
-                        mantraManager.captureFingerprint(body) { resultXml ->
-                            captureResultXml = resultXml
-                            latch.countDown()
-                        }
-
-                        latch.await(30, TimeUnit.SECONDS)
-
-                        if (captureResultXml.isNotBlank()) {
-                            sendHttpResponse(out, 200, "OK", "text/xml", captureResultXml)
-                        } else {
-                            val timeoutXml =
-                                """<PidData><Resp errCode="-1" errInfo="Biometric capture timeout" /></PidData>"""
-                            sendHttpResponse(out, 200, "OK", "text/xml", timeoutXml)
-                        }
-                        socket.close()
-                        return@Thread
-                    }
-
-                    sendHttpResponse(out, 404, "Not Found", "text/plain", "Not Found")
-                    socket.close()
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error handling client request", e)
-                    try { socket.close() } catch (_: Exception) {}
-                }
-            }.start()
-        }
-
-        private fun sendHttpResponse(
-            out: OutputStream,
-            statusCode: Int,
-            statusText: String,
-            contentType: String,
-            body: String
-        ) {
-            val bodyBytes = body.toByteArray(StandardCharsets.UTF_8)
-            val header = buildString {
-                append("HTTP/1.1 $statusCode $statusText\r\n")
-                append("Content-Type: $contentType; charset=utf-8\r\n")
-                append("Content-Length: ${bodyBytes.size}\r\n")
-                append("Access-Control-Allow-Origin: *\r\n")
-                append("Access-Control-Allow-Methods: GET, POST, OPTIONS, RDSERVICE, DEVICEINFO, CAPTURE\r\n")
-                append("Access-Control-Allow-Headers: *\r\n")
-                append("Connection: close\r\n")
-                append("\r\n")
-            }
-            out.write(header.toByteArray(StandardCharsets.UTF_8))
-            if (bodyBytes.isNotEmpty()) {
-                out.write(bodyBytes)
-            }
-            out.flush()
-        }
-
-        fun stop() {
-            isRunning = false
-            try {
-                serverSocket?.close()
-            } catch (_: Exception) {}
-            serverSocket = null
-        }
+    fun onPause() {
+        releaseWakeLock()
     }
 
     fun onDestroy() {
-        localHttpServer?.stop()
-        executor.shutdownNow()
-        webView.stopLoading()
-        webView.clearHistory()
-        webView.removeAllViews()
-        webView.destroy()
+        mainHandler.removeCallbacksAndMessages(null)
+        keepAliveScheduler?.shutdownNow()
+        releaseWakeLock()
+    }
+
+    private fun acquireWakeLock() {
+        try {
+            if (keepAliveWakeLock == null) {
+                val powerManager = activity.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                keepAliveWakeLock = powerManager?.newWakeLock(
+                    PowerManager.PARTIAL_WAKE_LOCK,
+                    "eFPS::SessionKeepAlive"
+                )
+            }
+            keepAliveWakeLock?.let {
+                if (!it.isHeld) {
+                    it.acquire(10 * 60 * 60 * 1000L)
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            keepAliveWakeLock?.let {
+                if (it.isHeld) {
+                    it.release()
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun triggerRdDiscovery() {
+        if (isRdQueryRunning) return
+        isRdQueryRunning = true
+        try {
+            val intent = mantraManager.buildMantraIntent("in.gov.uidai.rdservice.fp.INFO")
+            rdInfoLauncher.launch(intent)
+        } catch (_: Exception) {
+            isRdQueryRunning = false
+            Toast.makeText(activity, "Mantra L1 RD Service એપ મળી નથી!", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun startNativeSessionKeepAlive() {
+        acquireWakeLock()
+        if (keepAliveScheduler != null && !keepAliveScheduler!!.isShutdown) return
+
+        keepAliveScheduler = Executors.newSingleThreadScheduledExecutor()
+        keepAliveScheduler?.scheduleWithFixedDelay({
+            if (!smartSettingsManager.isMasterEnabled ||
+                !smartSettingsManager.getBoolean(SmartSettingsManager.KEY_AUTO_REFRESH_5MIN, true)
+            ) {
+                return@scheduleWithFixedDelay
+            }
+            try {
+                val targetPingUrl = resolveKeepAliveUrl(currentActiveUrl)
+                val cookieManager = CookieManager.getInstance()
+                val cookie = cookieManager.getCookie(targetPingUrl) ?: return@scheduleWithFixedDelay
+                if (cookie.trim().isEmpty()) return@scheduleWithFixedDelay
+
+                val url = URL(targetPingUrl)
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    setRequestProperty("Cookie", cookie)
+                    setRequestProperty("User-Agent", DESKTOP_USER_AGENT)
+                    connectTimeout = 10000
+                    readTimeout = 10000
+                    instanceFollowRedirects = false
+                }
+                if (conn.responseCode == 200) {
+                    val setCookies = conn.headerFields["Set-Cookie"]
+                    if (setCookies != null) {
+                        for (c in setCookies) {
+                            cookieManager.setCookie(targetPingUrl, c)
+                        }
+                        cookieManager.flush()
+                    }
+                }
+                conn.disconnect()
+            } catch (_: Exception) {
+            }
+        }, 60L, 60L, TimeUnit.SECONDS)
+    }
+
+    private fun resolveKeepAliveUrl(activeUrl: String): String {
+        val match = Regex("https?://[^/]+/(webBillingApp\\d+)", RegexOption.IGNORE_CASE)
+            .find(activeUrl)
+        return if (match != null) {
+            "https://efps.gujarat.gov.in/${match.groupValues[1]}/Home/UserHome"
+        } else {
+            DEFAULT_KEEP_ALIVE_URL
+        }
+    }
+
+    private fun injectAutoClickAndKeepAlive() {
+        webView.evaluateJavascript(smartSettingsManager.getInjectedScript(), null)
+    }
+
+    private fun applyDesktopViewport(targetWebView: WebView) {
+        val js = """
+            (function() {
+              var css = document.getElementById('efpsMobileAppCss');
+              if (css) css.remove();
+              var meta = document.querySelector('meta[name="viewport"]');
+              if (!meta) { meta = document.createElement('meta'); meta.name = 'viewport'; document.head.appendChild(meta); }
+              meta.content = 'width=1200, initial-scale=0.35, minimum-scale=0.2, maximum-scale=3.0, user-scalable=yes';
+            })();
+        """.trimIndent()
+        targetWebView.evaluateJavascript(js, null)
+    }
+
+    private fun injectAndroidRdInterceptor(targetWebView: WebView) {
+        val rdB64 = toBase64(lastRdServiceInfo)
+        val devB64 = toBase64(lastDeviceInfo)
+        val js = """
+            (function() {
+              if (window._efpsRdInjected) return;
+              window._efpsRdInjected = true;
+              function b64Decode(str) {
+                if (!str) return '';
+                try { return decodeURIComponent(escape(window.atob(str))); } catch(e) { return window.atob(str); }
+              }
+              window._cachedRdInfo = b64Decode('$rdB64');
+              window._cachedDevInfo = b64Decode('$devB64');
+              let pendingQueue = [];
+              let pendingCaptureResolve = null;
+              const fakeRdInfo = "<?xml version='1.0'?><RDService status='READY' info='Mantra Authentication Vendor Device Manager'><Interface id='DEVICEINFO' path='/rd/info'/><Interface id='CAPTURE' path='/rd/capture'/></RDService>";
+              const fakeDeviceInfo = "<?xml version='1.0'?><DeviceInfo dpId='MANTRA' rdsId='MANTRA.WIN.001' rdsVer='1.0.4' dc='MANTRA' mi='MFS110' mc='MANTRA'><additional_info><Param name='srno' value='0000000'/></additional_info></DeviceInfo>";
+              function sendXhrResponse(xhr, xml) {
+                Object.defineProperty(xhr, 'readyState', { value: 4, configurable: true });
+                Object.defineProperty(xhr, 'status', { value: 200, configurable: true });
+                Object.defineProperty(xhr, 'statusText', { value: 'OK', configurable: true });
+                Object.defineProperty(xhr, 'responseText', { value: xml, configurable: true });
+                Object.defineProperty(xhr, 'response', { value: xml, configurable: true });
+                xhr.getAllResponseHeaders = function() { return ''; };
+                xhr.getResponseHeader = function() { return null; };
+                try { xhr.dispatchEvent(new Event('readystatechange')); } catch(e) {}
+                try { xhr.dispatchEvent(new Event('load')); } catch(e) {}
+                try { xhr.dispatchEvent(new Event('loadend')); } catch(e) {}
+              }
+              function ensureDropdownReady() {
+                let portEl = document.getElementById('DevicePort');
+                if (portEl && (portEl.value === '0' || portEl.value === '') && typeof window.discoverAvdm === 'function') {
+                  try { window.discoverAvdm(); } catch(e) {}
+                }
+                let ddl = document.getElementById('ddlAVDM');
+                if (ddl) {
+                  let hasReady = false;
+                  for (let i = 0; i < ddl.options.length; i++) {
+                    if (ddl.options[i].text.includes('READY')) { hasReady = true; break; }
+                  }
+                  if (!hasReady) {
+                    ddl.innerHTML = '';
+                    let opt = document.createElement('option');
+                    opt.value = '11100';
+                    opt.text = '(READY)Mantra Authentication Vendor Device Manager';
+                    ddl.appendChild(opt);
+                    ddl.selectedIndex = 0;
+                    ddl.dispatchEvent(new Event('change', { bubbles: true }));
+                  }
+                }
+                let chk = document.querySelector("input[type='checkbox']");
+                if (chk && !chk.checked) { chk.click(); }
+              }
+              window.onAndroidRdInfoB64 = function(rdB64, devB64) {
+                window._cachedRdInfo = b64Decode(rdB64);
+                window._cachedDevInfo = b64Decode(devB64);
+                while (pendingQueue.length > 0) {
+                  let item = pendingQueue.shift();
+                  let resp = (item.type === 'DEVICEINFO') ? (window._cachedDevInfo || fakeDeviceInfo) : (window._cachedRdInfo || fakeRdInfo);
+                  sendXhrResponse(item.xhr, resp);
+                }
+                ensureDropdownReady();
+              };
+              window.onAndroidRdCaptureB64 = function(pidB64) {
+                let pidXml = b64Decode(pidB64);
+                if (pendingCaptureResolve) {
+                  let fn = pendingCaptureResolve;
+                  pendingCaptureResolve = null;
+                  fn(pidXml);
+                }
+                let errMatch = pidXml.match(/errCode=["']([^"']+)["']/);
+                let errCode = errMatch ? errMatch[1] : '';
+                let infoMatch = pidXml.match(/errInfo=["']([^"']+)["']/);
+                let errInfo = infoMatch ? infoMatch[1] : '';
+                if (errCode === '0') {
+                  let frm = document.getElementById('MyfrmAuth');
+                  if (frm) {
+                    let g = document.getElementById('Gleichheit');
+                    if (g) g.value = pidXml;
+                    let dsb = document.getElementById('DeviceStatusBio');
+                    if (dsb) dsb.value = (window.DeviceStatus || 'READY');
+                    if (window.jQuery) {
+                      try { window.jQuery('#myModal1').modal('hide'); } catch(e) {}
+                      try { window.jQuery('#loading').fadeIn(); } catch(e) {}
+                    }
+                    frm.submit();
+                  }
+                } else {
+                  window._efpsFingerClicked = false;
+                  if (window.jQuery) {
+                    try { window.jQuery('#myModal1').modal('hide'); } catch(e) {}
+                    try { window.jQuery('#loading').fadeOut(); } catch(e) {}
+                  }
+                  if (errInfo && window.AndroidMantraBridge && AndroidMantraBridge.showToast) {
+                    AndroidMantraBridge.showToast('Mantra Error (' + errCode + '): ' + errInfo);
+                  }
+                }
+              };
+              window.onAndroidRdCaptureCancel = function() {
+                pendingCaptureResolve = null;
+                window._efpsFingerClicked = false;
+                if (window.jQuery) {
+                  try { window.jQuery('#myModal1').modal('hide'); } catch(e) {}
+                  try { window.jQuery('#loading').fadeOut(); } catch(e) {}
+                }
+              };
+              const origOpen = XMLHttpRequest.prototype.open;
+              const origSend = XMLHttpRequest.prototype.send;
+              XMLHttpRequest.prototype.open = function(method, url) {
+                this._method = method; this._url = url; return origOpen.apply(this, arguments);
+              };
+              XMLHttpRequest.prototype.send = function(body) {
+                if (this._url && (this._url.includes('127.0.0.1') || this._url.includes('localhost'))) {
+                  const xhr = this;
+                  const u = this._url.toUpperCase();
+                  const m = (this._method || '').toUpperCase();
+                  if (m === 'CAPTURE' || u.includes('CAPTURE')) {
+                    pendingCaptureResolve = function(xml) { sendXhrResponse(xhr, xml); };
+                    AndroidMantraBridge.captureFinger(body || '');
+                    return;
+                  } else if (m === 'RDSERVICE' || u.includes('RDSERVICE')) {
+                    sendXhrResponse(xhr, window._cachedRdInfo || fakeRdInfo);
+                    return;
+                  } else if (m === 'DEVICEINFO' || u.includes('DEVICEINFO') || u.includes('INFO')) {
+                    sendXhrResponse(xhr, window._cachedDevInfo || fakeDeviceInfo);
+                    return;
+                  } else {
+                    sendXhrResponse(xhr, window._cachedRdInfo || fakeRdInfo);
+                    return;
+                  }
+                }
+                return origSend.apply(this, arguments);
+              };
+              const origFetch = window.fetch;
+              window.fetch = function(url, options) {
+                let urlStr = (typeof url === 'string') ? url : (url ? url.url : '');
+                if (urlStr && (urlStr.includes('127.0.0.1') || urlStr.includes('localhost'))) {
+                  return new Promise((resolve) => {
+                    const u = urlStr.toUpperCase();
+                    const m = (options && options.method ? options.method : '').toUpperCase();
+                    if (m === 'CAPTURE' || u.includes('CAPTURE')) {
+                      pendingCaptureResolve = function(xml) { resolve(new Response(xml, { status: 200 })); };
+                      let body = options && options.body ? options.body : '';
+                      AndroidMantraBridge.captureFinger(body);
+                    } else if (m === 'RDSERVICE' || u.includes('RDSERVICE')) {
+                      resolve(new Response(window._cachedRdInfo || fakeRdInfo, { status: 200 }));
+                    } else if (m === 'DEVICEINFO' || u.includes('DEVICEINFO') || u.includes('INFO')) {
+                      resolve(new Response(window._cachedDevInfo || fakeDeviceInfo, { status: 200 }));
+                    } else {
+                      resolve(new Response(window._cachedRdInfo || fakeRdInfo, { status: 200 }));
+                    }
+                  });
+                }
+                return origFetch.apply(this, arguments);
+              };
+              if (!window._mantraWatchdog) {
+                window._mantraWatchdog = setInterval(function() {
+                  let ddl = document.getElementById('ddlAVDM');
+                  if (ddl) {
+                    if (ddl.options.length === 0 || ddl.options[0].text.includes('--Select--') || (ddl.options.length === 1 && !ddl.options[0].text.includes('READY'))) {
+                      ensureDropdownReady();
+                    }
+                  }
+                }, 1000);
+              }
+              setTimeout(function() { ensureDropdownReady(); }, 500);
+            })();
+        """.trimIndent()
+        targetWebView.evaluateJavascript(js, null)
+    }
+
+    private fun injectMobileAppUI(targetWebView: WebView) {
+        val js = """
+            (function() {
+              var meta = document.querySelector('meta[name="viewport"]');
+              if (!meta) { meta = document.createElement('meta'); meta.name = 'viewport'; document.head.appendChild(meta); }
+              meta.content = 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=2.0, user-scalable=yes';
+              if (!document.getElementById('efpsMobileAppCss')) {
+                var style = document.createElement('style');
+                style.id = 'efpsMobileAppCss';
+                style.innerHTML = `
+                  html, body {
+                    width: 100% !important; min-width: 100% !important; max-width: 100% !important;
+                    margin: 0 !important; padding: 0 0 95px 0 !important;
+                    overflow-x: hidden !important;
+                    background-color: #f4f6f9 !important;
+                    background-image: none !important;
+                    font-size: 15px !important;
+                    box-sizing: border-box !important;
+                  }
+                  body::before, body::after, .body-content::before, .body-content::after {
+                    display: none !important; background-image: none !important; content: none !important;
+                  }
+                  .container, .body-content, #aadhaarauthcard {
+                    background-image: none !important;
+                    width: 100% !important; min-width: 100% !important; max-width: 100% !important;
+                    margin-left: 0 !important; margin-right: 0 !important;
+                    padding-left: 10px !important; padding-right: 10px !important;
+                    box-sizing: border-box !important;
+                  }
+                  #divnav, .navbar, .navbar-fixed-top { position: relative !important; width: 100% !important; max-width: 100% !important; margin: 0 0 8px 0 !important; }
+                  #divnav .container { width: 100% !important; padding: 4px 8px !important; }
+                  .navbar-toggle { display: none !important; }
+                  .navbar-header { float: none !important; display: flex !important; align-items: center !important; padding: 4px 0 !important; }
+                  .navbar-brand { font-size: 18px !important; font-weight: bold !important; padding: 10px 8px !important; height: auto !important; }
+                  .navbar-collapse, .navbar-collapse.collapse { display: block !important; visibility: visible !important; height: auto !important; max-height: none !important; overflow: visible !important; border-top: 1px solid rgba(255,255,255,0.2) !important; padding: 6px 0 !important; }
+                  .navbar-nav { float: none !important; margin: 0 !important; display: flex !important; flex-wrap: wrap !important; gap: 6px !important; align-items: center !important; }
+                  .navbar-nav > li { float: none !important; display: inline-block !important; position: relative !important; }
+                  .navbar-nav > li > a { padding: 7px 11px !important; font-size: 14px !important; font-weight: bold !important; color: #ffffff !important; background: rgba(255,255,255,0.14) !important; border-radius: 6px !important; line-height: 1.3 !important; }
+                  .navbar-nav > li.open > a, .navbar-nav > li > a:active { background: #2563eb !important; }
+                  .navbar-nav .dropdown-menu { position: absolute !important; top: 100% !important; left: 0 !important; z-index: 99999 !important; background: #ffffff !important; min-width: 210px !important; border-radius: 8px !important; box-shadow: 0 6px 20px rgba(0,0,0,0.28) !important; padding: 6px 0 !important; }
+                  .navbar-nav .dropdown-menu > li > a { color: #1e293b !important; font-size: 15px !important; font-weight: 600 !important; padding: 11px 14px !important; white-space: normal !important; border-bottom: 1px solid #f1f5f9 !important; }
+                  .navbar-nav.pull-right { margin-top: 6px !important; float: none !important; }
+                  .container.body-content { margin-top: 8px !important; }
+                  .row { margin-left: 0 !important; margin-right: 0 !important; width: 100% !important; }
+                  div[class*='col-'] { width: 100% !important; max-width: 100% !important; float: none !important; padding-left: 4px !important; padding-right: 4px !important; box-sizing: border-box !important; }
+                  div[style*='1024'], div[style*='width:'], table[style*='width:'] { max-width: 100% !important; }
+                  .card, .panel, .well { width: 100% !important; max-width: 100% !important; margin: 8px 0 !important; padding: 12px !important; border-radius: 12px !important; box-shadow: 0 2px 10px rgba(0,0,0,0.08) !important; background: #ffffff !important; box-sizing: border-box !important; }
+                  input[type='text'], input[type='tel'], input[type='number'], input[type='password'], select, .form-control, .form-Control {
+                    width: 100% !important; max-width: 100% !important; min-height: 48px !important; font-size: 17px !important; padding: 10px 12px !important; border-radius: 8px !important; border: 1.5px solid #94a3b8 !important; box-sizing: border-box !important;
+                  }
+                  #txtuserRationCard {
+                    font-size: 21px !important; font-weight: 800 !important; letter-spacing: 1px !important; height: 54px !important; border: 2px solid #2563eb !important; background: #f8fafc !important;
+                  }
+                  .btn, button, input[type='submit'], input[type='button'] {
+                    min-height: 46px !important; font-size: 16px !important; font-weight: bold !important; border-radius: 8px !important; padding: 10px 16px !important; margin-top: 6px !important;
+                  }
+                  #btnrationsearch, #btnreprintbill { width: 100% !important; display: block !important; margin-top: 10px !important; }
+                  table { width: 100% !important; font-size: 14px !important; }
+                  .efps-table-wrap { width: 100% !important; max-width: 100% !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; }
+                  td, th { padding: 8px 6px !important; word-break: break-word !important; }
+                  label { font-size: 15px !important; font-weight: bold !important; float: none !important; display: block !important; margin-top: 8px !important; }
+                  img#imgbio, img#imgotp, img#imgiris { padding-right: 0 !important; margin: 10px !important; }
+                `;
+                document.head.appendChild(style);
+              }
+              var imgs = document.querySelectorAll('img');
+              for (var k = 0; k < imgs.length; k++) {
+                var s = (imgs[k].getAttribute('src') || '').toLowerCase();
+                if (s.includes('watermark') || s.includes('tpds') || s.includes('back') || s.includes('bg')) {
+                  imgs[k].style.display = 'none';
+                }
+              }
+              var tables = document.querySelectorAll('table');
+              for (var i = 0; i < tables.length; i++) {
+                var t = tables[i];
+                if (t.closest('#billreceiptdetails') || t.id === 'table1') continue;
+                if (t.parentElement && !t.parentElement.classList.contains('efps-table-wrap')) {
+                  var wrap = document.createElement('div');
+                  wrap.className = 'efps-table-wrap';
+                  t.parentNode.insertBefore(wrap, t);
+                  wrap.appendChild(t);
+                }
+              }
+              function setNumericKeypad() {
+                var numInputs = document.querySelectorAll('#txtuserRationCard, #txtAadhaarOTP, input[name*="RationCard" i], input[id*="RationCard" i], input[id*="OTP" i]');
+                for (var j = 0; j < numInputs.length; j++) {
+                  var inp = numInputs[j];
+                  if (inp.getAttribute('type') === 'text') { inp.setAttribute('type', 'tel'); }
+                  inp.setAttribute('inputmode', 'numeric');
+                  inp.setAttribute('pattern', '[0-9]*');
+                }
+              }
+              setNumericKeypad();
+              setTimeout(setNumericKeypad, 800);
+            })();
+        """.trimIndent()
+        targetWebView.evaluateJavascript(js, null)
+    }
+
+    private fun toBase64(text: String?): String {
+        if (text.isNullOrEmpty()) return ""
+        return Base64.encodeToString(text.toByteArray(StandardCharsets.UTF_8), Base64.NO_WRAP)
+    }
+
+    inner class MantraRdBridge {
+
+        @JavascriptInterface
+        fun captureFinger(pidOptions: String?) {
+            activity.runOnUiThread {
+                if (isCaptureRunning) return@runOnUiThread
+                isCaptureRunning = true
+                mainHandler.removeCallbacksAndMessages(null)
+                mainHandler.postDelayed({
+                    if (isCaptureRunning) {
+                        isCaptureRunning = false
+                        webView.evaluateJavascript(
+                            "if(window.onAndroidRdCaptureCancel) window.onAndroidRdCaptureCancel();",
+                            null
+                        )
+                        Toast.makeText(
+                            activity,
+                            "Mantra RD Service જવાબ આપતી નથી, OTG ચેક કરીને ફરી ક્લિક કરો.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }, 25000L)
+
+                CookieManager.getInstance().flush()
+                val options = if (!pidOptions.isNullOrBlank() && pidOptions.contains("<PidOptions")) {
+                    pidOptions.replace("undefined", "").trim()
+                } else {
+                    """<?xml version="1.0"?><PidOptions ver="1.0"><Opts fCount="1" fType="2" iCount="0" pCount="0" format="0" pidVer="2.0" timeout="20000" posh="UNKNOWN" env="P" /><CustOpts></CustOpts></PidOptions>"""
+                }
+
+                try {
+                    val intent = mantraManager.buildMantraIntent("in.gov.uidai.rdservice.fp.CAPTURE").apply {
+                        putExtra("PID_OPTIONS", options)
+                    }
+                    rdCaptureLauncher.launch(intent)
+                } catch (_: Exception) {
+                    isCaptureRunning = false
+                    mainHandler.removeCallbacksAndMessages(null)
+                    webView.evaluateJavascript(
+                        "if(window.onAndroidRdCaptureCancel) window.onAndroidRdCaptureCancel();",
+                        null
+                    )
+                    Toast.makeText(
+                        activity,
+                        "Mantra RD Service Capture એરર! એપ ઇન્સ્ટોલ છે કે નહીં તે ચેક કરો.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun discoverDevice() {
+            activity.runOnUiThread {
+                triggerRdDiscovery()
+            }
+        }
+
+        @JavascriptInterface
+        fun showToast(msg: String?) {
+            if (msg.isNullOrBlank()) return
+            activity.runOnUiThread {
+                Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 }

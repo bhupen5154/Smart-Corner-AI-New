@@ -51,7 +51,11 @@
 -dontwarn androidx.compose.**
 
 # Keep Javascript Interfaces for Mantra RD Service and WebView
--keepattributes JavascriptInterface
+-keepattributes JavascriptInterface, *Annotation*
 -keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+-keep class * extends java.lang.Object {
     @android.webkit.JavascriptInterface <methods>;
 }

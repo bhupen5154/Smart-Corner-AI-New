@@ -1,0 +1,3646 @@
+તમારી એપના ડેશબોર્ડ Activity/Fragment માં તમારા Card ની ક્લિક પર આ કોડ મૂકો:
+cardEfpsSmart.setOnClickListener {
+    val intent = Intent(this, EfpsSmartActivity::class.java)
+    startActivity(intent)
+}
+Step 2: AndroidManifest.xml (તમારી બીજી એપમાં ઉમેરો)
+<manifest> ની અંદર આ permissions અને <queries> ઉમેરો:
+<uses-permission android:name="android.permission.INTERNET" />
+<uses-permission android:name="android.permission.WAKE_LOCK" />
+<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+<uses-feature
+    android:name="android.hardware.usb.host"
+    android:required="false" />
+
+<queries>
+    <intent>
+        <action android:name="in.gov.uidai.rdservice.fp.INFO" />
+    </intent>
+    <intent>
+        <action android:name="in.gov.uidai.rdservice.fp.CAPTURE" />
+    </intent>
+    <intent>
+        <action android:name="in.gov.uidai.rdservice.fp.AUTH" />
+    </intent>
+    <package android:name="com.mantra.mfs110.rdservice" />
+    <package android:name="com.mantra.mfs110.clientmanagement" />
+    <package android:name="com.mantra.rdservice" />
+    <package android:name="com.mantra.clientmanagement" />
+    <package android:name="com.mantra.mis100v2.rdservice" />
+</queries>
+<application ...> ટેગ પર android:usesCleartextTraffic="true" અને android:networkSecurityConfig="@xml/network_security_config" રાખો, અને અંદર આ <activity> ઉમેરો:
+<activity
+    android:name=".EfpsSmartActivity"
+    android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
+    android:exported="false"
+    android:hardwareAccelerated="true"
+    android:theme="@style/Theme.EFPSSmart"
+    android:windowSoftInputMode="adjustResize" />
+Step 3: build.gradle.kts (Dependencies) & proguard-rules.pro
+Dependencies (app/build.gradle.kts):
+dependencies {
+    implementation("androidx.core:core-ktx:1.12.0")
+    implementation("androidx.appcompat:appcompat:1.6.1")
+    implementation("com.google.android.material:material:1.11.0")
+    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    implementation("androidx.activity:activity-ktx:1.8.2")
+}
+app/proguard-rules.pro (Play Store / Release Build માટે જરૂરી):
+-keepattributes JavascriptInterface, *Annotation*
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+-keep class * extends java.lang.Object {
+    @android.webkit.JavascriptInterface <methods>;
+}
+Step 4: બધી 7 Kotlin Files
+4.1 EfpsSmartActivity.kt
+package com.example.efpssmart
+
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.webkit.WebView
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.GravityCompat
+import androidx.drawerlayout.widget.DrawerLayout
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.navigation.NavigationView
+
+class EfpsSmartActivity : AppCompatActivity() {
+
+    private lateinit var mantraRDServiceManager: MantraRDServiceManager
+    private lateinit var smartSettingsManager: SmartSettingsManager
+    private lateinit var profileCredentialsManager: ProfileCredentialsManager
+    private lateinit var webViewManager: WebViewManager
+
+    private lateinit var drawerLayout: DrawerLayout
+    private lateinit var toolbar: MaterialToolbar
+    private lateinit var btnToolbarBill: MaterialCardView
+    private lateinit var btnToolbarPhoneView: ImageView
+    private lateinit var btnToolbarDesktopView: ImageView
+    private lateinit var btnToolbarRefresh: ImageView
+    private lateinit var btnSmartExtension: MaterialCardView
+    private lateinit var tvSmartBadge: TextView
+    private lateinit var ivSmartIcon: ImageView
+    private lateinit var navigationView: NavigationView
+    private lateinit var progressBar: ProgressBar
+    private lateinit var swipeRefreshLayout: SwipeRefreshLayout
+    private lateinit var webView: WebView
+    private lateinit var layoutError: LinearLayout
+    private lateinit var btnRetry: Button
+
+    private var tvNavHeaderStatus: TextView? = null
+
+    private var doubleBackToExitPressedOnce = false
+    private val exitHandler = Handler(Looper.getMainLooper())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_efps_smart)
+
+        smartSettingsManager = SmartSettingsManager(this)
+        profileCredentialsManager = ProfileCredentialsManager(this)
+
+        initViews()
+        setupNavigationDrawer()
+        setupMantraManager()
+        setupWebView()
+        setupBackNavigation()
+
+        updateSmartButtonUi()
+        updateViewModeIcons(false)
+
+        mantraRDServiceManager.initStatus()
+    }
+
+    private fun initViews() {
+        drawerLayout = findViewById(R.id.drawerLayout)
+        toolbar = findViewById(R.id.toolbar)
+        btnToolbarBill = findViewById(R.id.btnToolbarBill)
+        btnToolbarPhoneView = findViewById(R.id.btnToolbarPhoneView)
+        btnToolbarDesktopView = findViewById(R.id.btnToolbarDesktopView)
+        btnToolbarRefresh = findViewById(R.id.btnToolbarRefresh)
+        btnSmartExtension = findViewById(R.id.btnSmartExtension)
+        tvSmartBadge = findViewById(R.id.tvSmartBadge)
+        ivSmartIcon = findViewById(R.id.ivSmartIcon)
+        navigationView = findViewById(R.id.navigationView)
+        progressBar = findViewById(R.id.progressBar)
+        swipeRefreshLayout = findViewById(R.id.swipeRefreshLayout)
+        webView = findViewById(R.id.webView)
+        layoutError = findViewById(R.id.layoutError)
+        btnRetry = findViewById(R.id.btnRetry)
+
+        toolbar.setNavigationOnClickListener {
+            drawerLayout.openDrawer(GravityCompat.START)
+        }
+
+        btnToolbarBill.setOnClickListener {
+            val billUrl = getString(R.string.bill_page_url)
+            webViewManager.loadUrl(billUrl)
+            Toast.makeText(this, getString(R.string.loading_bill_page), Toast.LENGTH_SHORT).show()
+        }
+
+        btnToolbarPhoneView.setOnClickListener {
+            if (webViewManager.isDesktopMode()) {
+                webViewManager.setDesktopMode(false)
+                updateViewModeIcons(false)
+            }
+            Toast.makeText(this, getString(R.string.mode_phone_view_active), Toast.LENGTH_SHORT).show()
+        }
+
+        btnToolbarDesktopView.setOnClickListener {
+            if (!webViewManager.isDesktopMode()) {
+                webViewManager.setDesktopMode(true)
+                updateViewModeIcons(true)
+            }
+            Toast.makeText(this, getString(R.string.mode_desktop_view_active), Toast.LENGTH_SHORT).show()
+        }
+
+        btnToolbarRefresh.setOnClickListener {
+            webViewManager.reload()
+            mantraRDServiceManager.initStatus()
+            Toast.makeText(this, getString(R.string.action_page_refresh), Toast.LENGTH_SHORT).show()
+        }
+
+        btnSmartExtension.setOnClickListener {
+            showSmartSettingsDialog()
+        }
+
+        btnRetry.setOnClickListener {
+            layoutError.visibility = View.GONE
+            swipeRefreshLayout.visibility = View.VISIBLE
+            webViewManager.reload()
+            mantraRDServiceManager.initStatus()
+        }
+
+        swipeRefreshLayout.setColorSchemeResources(
+            R.color.primary,
+            R.color.accent,
+            R.color.status_ready
+        )
+        swipeRefreshLayout.setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 }
+        swipeRefreshLayout.setOnRefreshListener {
+            webViewManager.reload()
+            mantraRDServiceManager.initStatus()
+        }
+    }
+
+    private fun showProfileCredentialsDialog() {
+        val dialog = ProfileCredentialsDialog(profileCredentialsManager) {
+            webViewManager.autoFillProfileCredentials()
+        }
+        dialog.show(supportFragmentManager, "ProfileCredentialsDialog")
+    }
+
+    private fun updateViewModeIcons(isDesktop: Boolean) {
+        if (isDesktop) {
+            btnToolbarDesktopView.alpha = 1.0f
+            btnToolbarPhoneView.alpha = 0.5f
+        } else {
+            btnToolbarPhoneView.alpha = 1.0f
+            btnToolbarDesktopView.alpha = 0.5f
+        }
+    }
+
+    private fun updateSmartButtonUi() {
+        val isMasterOn = smartSettingsManager.isMasterEnabled
+        if (isMasterOn) {
+            btnSmartExtension.setCardBackgroundColor(Color.parseColor("#16A34A"))
+            btnSmartExtension.strokeColor = Color.parseColor("#FFFFFF")
+            tvSmartBadge.text = getString(R.string.smart_extension_btn)
+            tvSmartBadge.setTextColor(Color.parseColor("#FFFFFF"))
+            ivSmartIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#FFFFFF"))
+        } else {
+            btnSmartExtension.setCardBackgroundColor(Color.parseColor("#DC2626"))
+            btnSmartExtension.strokeColor = Color.parseColor("#FFFFFF")
+            tvSmartBadge.text = "Smart OFF"
+            tvSmartBadge.setTextColor(Color.parseColor("#FFFFFF"))
+            ivSmartIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#FFFFFF"))
+        }
+    }
+
+    private fun showSmartSettingsDialog() {
+        val sheet = SmartSettingsBottomSheet(smartSettingsManager) {
+            updateSmartButtonUi()
+            webViewManager.updateSmartSettings()
+        }
+        sheet.show(supportFragmentManager, "SmartSettingsBottomSheet")
+    }
+
+    private fun setupNavigationDrawer() {
+        val headerView = navigationView.getHeaderView(0)
+        if (headerView != null) {
+            tvNavHeaderStatus = headerView.findViewById(R.id.tvNavHeaderStatus)
+        }
+
+        navigationView.setNavigationItemSelectedListener { menuItem ->
+            when (menuItem.itemId) {
+                R.id.nav_home -> {
+                    val portalUrl = getString(R.string.portal_url)
+                    webViewManager.loadUrl(portalUrl)
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    true
+                }
+                R.id.nav_profile -> {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    showProfileCredentialsDialog()
+                    true
+                }
+                R.id.nav_refresh -> {
+                    webViewManager.reload()
+                    mantraRDServiceManager.initStatus()
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    true
+                }
+                R.id.nav_smart_settings -> {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    showSmartSettingsDialog()
+                    true
+                }
+                R.id.nav_mantra_status -> {
+                    val statusText = tvNavHeaderStatus?.text ?: getString(R.string.rd_status_ready)
+                    Toast.makeText(this, statusText, Toast.LENGTH_SHORT).show()
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    true
+                }
+                R.id.nav_open_mantra -> {
+                    openMantraAppOrPlayStore()
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    true
+                }
+                R.id.nav_clear_cache -> {
+                    webViewManager.clearCacheAndReload()
+                    mantraRDServiceManager.initStatus()
+                    Toast.makeText(this, getString(R.string.cache_cleared), Toast.LENGTH_SHORT).show()
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    true
+                }
+                R.id.nav_exit -> {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    finish()
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun setupMantraManager() {
+        mantraRDServiceManager = MantraRDServiceManager(this) { _, message ->
+            runOnUiThread {
+                updateStatusUi(message)
+            }
+        }
+    }
+
+    private fun setupWebView() {
+        val portalUrl = getString(R.string.portal_url)
+        webViewManager = WebViewManager(
+            activity = this,
+            webView = webView,
+            mantraManager = mantraRDServiceManager,
+            smartSettingsManager = smartSettingsManager,
+            profileCredentialsManager = profileCredentialsManager,
+            onPageLoadingChanged = { isLoading, progress ->
+                runOnUiThread {
+                    if (isLoading) {
+                        progressBar.visibility = View.VISIBLE
+                        progressBar.progress = progress
+                    } else {
+                        progressBar.visibility = View.GONE
+                        swipeRefreshLayout.isRefreshing = false
+                    }
+                }
+            },
+            onNetworkError = { isError, _ ->
+                runOnUiThread {
+                    if (isError) {
+                        swipeRefreshLayout.visibility = View.GONE
+                        layoutError.visibility = View.VISIBLE
+                    } else {
+                        layoutError.visibility = View.GONE
+                        swipeRefreshLayout.visibility = View.VISIBLE
+                    }
+                }
+            }
+        )
+
+        webViewManager.loadUrl(portalUrl)
+    }
+
+    private fun updateStatusUi(message: String) {
+        tvNavHeaderStatus?.text = message
+        val menuStatusItem = navigationView.menu.findItem(R.id.nav_mantra_status)
+        menuStatusItem?.title = message
+    }
+
+    private fun openMantraAppOrPlayStore() {
+        val pm = packageManager
+        val pkg = mantraRDServiceManager.getInstalledMantraPackage()
+        if (pkg != null) {
+            val launchIntent = pm.getLaunchIntentForPackage(pkg)
+            if (launchIntent != null) {
+                startActivity(launchIntent)
+                return
+            }
+        }
+
+        try {
+            val marketIntent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("market://details?id=${MantraRDServiceManager.PKG_MANTRA_MFS110}")
+            )
+            startActivity(marketIntent)
+        } catch (_: Exception) {
+            val webIntent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://play.google.com/store/apps/details?id=${MantraRDServiceManager.PKG_MANTRA_MFS110}")
+            )
+            startActivity(webIntent)
+        }
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    return
+                }
+
+                if (webViewManager.canGoBack()) {
+                    webViewManager.goBack()
+                    return
+                }
+
+                if (doubleBackToExitPressedOnce) {
+                    finish()
+                    return
+                }
+
+                doubleBackToExitPressedOnce = true
+                Toast.makeText(this@EfpsSmartActivity, "Press BACK again to exit", Toast.LENGTH_SHORT).show()
+
+                exitHandler.postDelayed({
+                    doubleBackToExitPressedOnce = false
+                }, 2000)
+            }
+        })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        webViewManager.onResume()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        webViewManager.onPause()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        exitHandler.removeCallbacksAndMessages(null)
+        mantraRDServiceManager.onDestroy()
+        webViewManager.onDestroy()
+    }
+}
+4.2 WebViewManager.kt
+package com.example.efpssmart
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.http.SslError
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.util.Base64
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
+
+class WebViewManager(
+    private val activity: AppCompatActivity,
+    private val webView: WebView,
+    private val mantraManager: MantraRDServiceManager,
+    private val smartSettingsManager: SmartSettingsManager,
+    private val profileCredentialsManager: ProfileCredentialsManager,
+    private val onPageLoadingChanged: (isLoading: Boolean, progress: Int) -> Unit,
+    private val onNetworkError: (isError: Boolean, message: String?) -> Unit
+) {
+
+    companion object {
+        private const val DESKTOP_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        private const val DEFAULT_KEEP_ALIVE_URL =
+            "https://efps.gujarat.gov.in/webBillingApp6/Home/UserHome"
+    }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var keepAliveScheduler: ScheduledExecutorService? = null
+    private var keepAliveWakeLock: PowerManager.WakeLock? = null
+
+    private var desktopMode = false
+    private var isCaptureRunning = false
+    private var isRdQueryRunning = false
+    private var lastDeviceInfo = ""
+    private var lastRdServiceInfo = ""
+    @Volatile
+    private var currentActiveUrl: String = DEFAULT_KEEP_ALIVE_URL
+
+    private val rdInfoLauncher: ActivityResultLauncher<Intent> =
+        activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            isRdQueryRunning = false
+            webView.onResume()
+            webView.resumeTimers()
+
+            val data = result.data
+            if (result.resultCode == Activity.RESULT_OK && data != null) {
+                val rdInfo = data.getStringExtra("RD_SERVICE_INFO")
+                val devInfo = data.getStringExtra("DEVICE_INFO")
+                if (!rdInfo.isNullOrEmpty()) {
+                    lastRdServiceInfo = rdInfo
+                }
+                if (!devInfo.isNullOrEmpty()) {
+                    lastDeviceInfo = devInfo
+                }
+                val rdB64 = toBase64(lastRdServiceInfo)
+                val devB64 = toBase64(lastDeviceInfo)
+                webView.evaluateJavascript(
+                    "if(window.onAndroidRdInfoB64) window.onAndroidRdInfoB64('$rdB64', '$devB64');",
+                    null
+                )
+                Toast.makeText(activity, "Mantra READY!", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(
+                    activity,
+                    "Mantra RD Service જવાબ આપતી નથી (OTG ચેક કરો)",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+    private val rdCaptureLauncher: ActivityResultLauncher<Intent> =
+        activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            isCaptureRunning = false
+            mainHandler.removeCallbacksAndMessages(null)
+            webView.onResume()
+            webView.resumeTimers()
+
+            val data = result.data
+            if (result.resultCode == Activity.RESULT_OK && data != null) {
+                val pidData = data.getStringExtra("PID_DATA")
+                if (!pidData.isNullOrEmpty()) {
+                    val pidB64 = toBase64(pidData)
+                    webView.postDelayed({
+                        webView.evaluateJavascript(
+                            "if(window.onAndroidRdCaptureB64) window.onAndroidRdCaptureB64('$pidB64');",
+                            null
+                        )
+                    }, 450L)
+                } else {
+                    webView.evaluateJavascript(
+                        "if(window.onAndroidRdCaptureCancel) window.onAndroidRdCaptureCancel();",
+                        null
+                    )
+                    Toast.makeText(
+                        activity,
+                        "Mantra માંથી ડેટા મળ્યો નથી, ફરી પ્રયાસ કરો.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            } else {
+                webView.evaluateJavascript(
+                    "if(window.onAndroidRdCaptureCancel) window.onAndroidRdCaptureCancel();",
+                    null
+                )
+                Toast.makeText(activity, "ફિંગરપ્રિન્ટ રદ થઈ.", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+    init {
+        configureWebView()
+        startNativeSessionKeepAlive()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun configureWebView() {
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            @Suppress("DEPRECATION")
+            databaseEnabled = true
+            useWideViewPort = true
+            loadWithOverviewMode = desktopMode
+            builtInZoomControls = true
+            displayZoomControls = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            userAgentString = DESKTOP_USER_AGENT
+        }
+
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(webView, true)
+        }
+
+        webView.addJavascriptInterface(MantraRdBridge(), "AndroidMantraBridge")
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                if (!url.isNullOrBlank()) {
+                    currentActiveUrl = url
+                }
+                onNetworkError(false, null)
+                onPageLoadingChanged(true, 10)
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                if (!url.isNullOrBlank()) {
+                    currentActiveUrl = url
+                }
+                onPageLoadingChanged(false, 100)
+                CookieManager.getInstance().flush()
+                if (view != null) {
+                    injectAndroidRdInterceptor(view)
+                    injectAutoClickAndKeepAlive()
+                    if (desktopMode) {
+                        applyDesktopViewport(view)
+                    } else {
+                        injectMobileAppUI(view)
+                    }
+                    autoFillProfileCredentials()
+                }
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) {
+                    onPageLoadingChanged(false, 100)
+                    onNetworkError(true, error?.description?.toString())
+                }
+            }
+
+            @SuppressLint("WebViewClientOnReceivedSslError")
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: SslError?
+            ) {
+                super.onReceivedSslError(view, handler, error)
+            }
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+            ): Boolean {
+                return false
+            }
+        }
+
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                onPageLoadingChanged(newProgress < 100, newProgress)
+            }
+        }
+    }
+
+    fun loadUrl(url: String) {
+        currentActiveUrl = url
+        onNetworkError(false, null)
+        webView.loadUrl(url)
+    }
+
+    fun reload() {
+        lastRdServiceInfo = ""
+        lastDeviceInfo = ""
+        isRdQueryRunning = false
+        isCaptureRunning = false
+        mainHandler.removeCallbacksAndMessages(null)
+        onNetworkError(false, null)
+        webView.reload()
+    }
+
+    fun clearCacheAndReload() {
+        webView.clearCache(true)
+        webView.clearHistory()
+        reload()
+    }
+
+    fun canGoBack(): Boolean = webView.canGoBack()
+
+    fun goBack() {
+        if (webView.canGoBack()) {
+            webView.goBack()
+        }
+    }
+
+    fun isDesktopMode(): Boolean = desktopMode
+
+    fun setDesktopMode(enabled: Boolean) {
+        desktopMode = enabled
+        webView.settings.apply {
+            useWideViewPort = true
+            loadWithOverviewMode = enabled
+            userAgentString = DESKTOP_USER_AGENT
+        }
+        webView.setInitialScale(0)
+        reload()
+    }
+
+    fun updateSmartSettings() {
+        val settingsJson = smartSettingsManager.getSettingsJsonString()
+        val fullScript = smartSettingsManager.getInjectedScript()
+        webView.evaluateJavascript(
+            "if (typeof window._efps_update_settings === 'function') { window._efps_update_settings($settingsJson); } else { $fullScript }",
+            null
+        )
+    }
+
+    fun autoFillProfileCredentials() {
+        if (profileCredentialsManager.hasCredentials()) {
+            webView.evaluateJavascript(profileCredentialsManager.buildAutoFillScript(), null)
+        }
+    }
+
+    fun onResume() {
+        webView.onResume()
+        webView.resumeTimers()
+        acquireWakeLock()
+    }
+
+    fun onPause() {
+        releaseWakeLock()
+    }
+
+    fun onDestroy() {
+        mainHandler.removeCallbacksAndMessages(null)
+        keepAliveScheduler?.shutdownNow()
+        releaseWakeLock()
+    }
+
+    private fun acquireWakeLock() {
+        try {
+            if (keepAliveWakeLock == null) {
+                val powerManager = activity.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                keepAliveWakeLock = powerManager?.newWakeLock(
+                    PowerManager.PARTIAL_WAKE_LOCK,
+                    "eFPS::SessionKeepAlive"
+                )
+            }
+            keepAliveWakeLock?.let {
+                if (!it.isHeld) {
+                    it.acquire(10 * 60 * 60 * 1000L)
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            keepAliveWakeLock?.let {
+                if (it.isHeld) {
+                    it.release()
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun triggerRdDiscovery() {
+        if (isRdQueryRunning) return
+        isRdQueryRunning = true
+        try {
+            val intent = mantraManager.buildMantraIntent("in.gov.uidai.rdservice.fp.INFO")
+            rdInfoLauncher.launch(intent)
+        } catch (_: Exception) {
+            isRdQueryRunning = false
+            Toast.makeText(activity, "Mantra L1 RD Service એપ મળી નથી!", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun startNativeSessionKeepAlive() {
+        acquireWakeLock()
+        if (keepAliveScheduler != null && !keepAliveScheduler!!.isShutdown) return
+
+        keepAliveScheduler = Executors.newSingleThreadScheduledExecutor()
+        keepAliveScheduler?.scheduleWithFixedDelay({
+            if (!smartSettingsManager.isMasterEnabled ||
+                !smartSettingsManager.getBoolean(SmartSettingsManager.KEY_AUTO_REFRESH_5MIN, true)
+            ) {
+                return@scheduleWithFixedDelay
+            }
+            try {
+                val targetPingUrl = resolveKeepAliveUrl(currentActiveUrl)
+                val cookieManager = CookieManager.getInstance()
+                val cookie = cookieManager.getCookie(targetPingUrl) ?: return@scheduleWithFixedDelay
+                if (cookie.trim().isEmpty()) return@scheduleWithFixedDelay
+
+                val url = URL(targetPingUrl)
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    setRequestProperty("Cookie", cookie)
+                    setRequestProperty("User-Agent", DESKTOP_USER_AGENT)
+                    connectTimeout = 10000
+                    readTimeout = 10000
+                    instanceFollowRedirects = false
+                }
+                if (conn.responseCode == 200) {
+                    val setCookies = conn.headerFields["Set-Cookie"]
+                    if (setCookies != null) {
+                        for (c in setCookies) {
+                            cookieManager.setCookie(targetPingUrl, c)
+                        }
+                        cookieManager.flush()
+                    }
+                }
+                conn.disconnect()
+            } catch (_: Exception) {
+            }
+        }, 60L, 60L, TimeUnit.SECONDS)
+    }
+
+    private fun resolveKeepAliveUrl(activeUrl: String): String {
+        val match = Regex("https?://[^/]+/(webBillingApp\\d+)", RegexOption.IGNORE_CASE)
+            .find(activeUrl)
+        return if (match != null) {
+            "https://efps.gujarat.gov.in/${match.groupValues[1]}/Home/UserHome"
+        } else {
+            DEFAULT_KEEP_ALIVE_URL
+        }
+    }
+
+    private fun injectAutoClickAndKeepAlive() {
+        webView.evaluateJavascript(smartSettingsManager.getInjectedScript(), null)
+    }
+
+    private fun applyDesktopViewport(targetWebView: WebView) {
+        val js = """
+            (function() {
+              var css = document.getElementById('efpsMobileAppCss');
+              if (css) css.remove();
+              var meta = document.querySelector('meta[name="viewport"]');
+              if (!meta) { meta = document.createElement('meta'); meta.name = 'viewport'; document.head.appendChild(meta); }
+              meta.content = 'width=1200, initial-scale=0.35, minimum-scale=0.2, maximum-scale=3.0, user-scalable=yes';
+            })();
+        """.trimIndent()
+        targetWebView.evaluateJavascript(js, null)
+    }
+
+    private fun injectAndroidRdInterceptor(targetWebView: WebView) {
+        val rdB64 = toBase64(lastRdServiceInfo)
+        val devB64 = toBase64(lastDeviceInfo)
+        val js = """
+            (function() {
+              if (window._efpsRdInjected) return;
+              window._efpsRdInjected = true;
+              function b64Decode(str) {
+                if (!str) return '';
+                try { return decodeURIComponent(escape(window.atob(str))); } catch(e) { return window.atob(str); }
+              }
+              window._cachedRdInfo = b64Decode('$rdB64');
+              window._cachedDevInfo = b64Decode('$devB64');
+              let pendingQueue = [];
+              let pendingCaptureResolve = null;
+              const fakeRdInfo = "<?xml version='1.0'?><RDService status='READY' info='Mantra Authentication Vendor Device Manager'><Interface id='DEVICEINFO' path='/rd/info'/><Interface id='CAPTURE' path='/rd/capture'/></RDService>";
+              const fakeDeviceInfo = "<?xml version='1.0'?><DeviceInfo dpId='MANTRA' rdsId='MANTRA.WIN.001' rdsVer='1.0.4' dc='MANTRA' mi='MFS110' mc='MANTRA'><additional_info><Param name='srno' value='0000000'/></additional_info></DeviceInfo>";
+              function sendXhrResponse(xhr, xml) {
+                Object.defineProperty(xhr, 'readyState', { value: 4, configurable: true });
+                Object.defineProperty(xhr, 'status', { value: 200, configurable: true });
+                Object.defineProperty(xhr, 'statusText', { value: 'OK', configurable: true });
+                Object.defineProperty(xhr, 'responseText', { value: xml, configurable: true });
+                Object.defineProperty(xhr, 'response', { value: xml, configurable: true });
+                xhr.getAllResponseHeaders = function() { return ''; };
+                xhr.getResponseHeader = function() { return null; };
+                try { xhr.dispatchEvent(new Event('readystatechange')); } catch(e) {}
+                try { xhr.dispatchEvent(new Event('load')); } catch(e) {}
+                try { xhr.dispatchEvent(new Event('loadend')); } catch(e) {}
+              }
+              function ensureDropdownReady() {
+                let portEl = document.getElementById('DevicePort');
+                if (portEl && (portEl.value === '0' || portEl.value === '') && typeof window.discoverAvdm === 'function') {
+                  try { window.discoverAvdm(); } catch(e) {}
+                }
+                let ddl = document.getElementById('ddlAVDM');
+                if (ddl) {
+                  let hasReady = false;
+                  for (let i = 0; i < ddl.options.length; i++) {
+                    if (ddl.options[i].text.includes('READY')) { hasReady = true; break; }
+                  }
+                  if (!hasReady) {
+                    ddl.innerHTML = '';
+                    let opt = document.createElement('option');
+                    opt.value = '11100';
+                    opt.text = '(READY)Mantra Authentication Vendor Device Manager';
+                    ddl.appendChild(opt);
+                    ddl.selectedIndex = 0;
+                    ddl.dispatchEvent(new Event('change', { bubbles: true }));
+                  }
+                }
+                let chk = document.querySelector("input[type='checkbox']");
+                if (chk && !chk.checked) { chk.click(); }
+              }
+              window.onAndroidRdInfoB64 = function(rdB64, devB64) {
+                window._cachedRdInfo = b64Decode(rdB64);
+                window._cachedDevInfo = b64Decode(devB64);
+                while (pendingQueue.length > 0) {
+                  let item = pendingQueue.shift();
+                  let resp = (item.type === 'DEVICEINFO') ? (window._cachedDevInfo || fakeDeviceInfo) : (window._cachedRdInfo || fakeRdInfo);
+                  sendXhrResponse(item.xhr, resp);
+                }
+                ensureDropdownReady();
+              };
+              window.onAndroidRdCaptureB64 = function(pidB64) {
+                let pidXml = b64Decode(pidB64);
+                if (pendingCaptureResolve) {
+                  let fn = pendingCaptureResolve;
+                  pendingCaptureResolve = null;
+                  fn(pidXml);
+                }
+                let errMatch = pidXml.match(/errCode=["']([^"']+)["']/);
+                let errCode = errMatch ? errMatch[1] : '';
+                let infoMatch = pidXml.match(/errInfo=["']([^"']+)["']/);
+                let errInfo = infoMatch ? infoMatch[1] : '';
+                if (errCode === '0') {
+                  let frm = document.getElementById('MyfrmAuth');
+                  if (frm) {
+                    let g = document.getElementById('Gleichheit');
+                    if (g) g.value = pidXml;
+                    let dsb = document.getElementById('DeviceStatusBio');
+                    if (dsb) dsb.value = (window.DeviceStatus || 'READY');
+                    if (window.jQuery) {
+                      try { window.jQuery('#myModal1').modal('hide'); } catch(e) {}
+                      try { window.jQuery('#loading').fadeIn(); } catch(e) {}
+                    }
+                    frm.submit();
+                  }
+                } else {
+                  window._efpsFingerClicked = false;
+                  if (window.jQuery) {
+                    try { window.jQuery('#myModal1').modal('hide'); } catch(e) {}
+                    try { window.jQuery('#loading').fadeOut(); } catch(e) {}
+                  }
+                  if (errInfo && window.AndroidMantraBridge && AndroidMantraBridge.showToast) {
+                    AndroidMantraBridge.showToast('Mantra Error (' + errCode + '): ' + errInfo);
+                  }
+                }
+              };
+              window.onAndroidRdCaptureCancel = function() {
+                pendingCaptureResolve = null;
+                window._efpsFingerClicked = false;
+                if (window.jQuery) {
+                  try { window.jQuery('#myModal1').modal('hide'); } catch(e) {}
+                  try { window.jQuery('#loading').fadeOut(); } catch(e) {}
+                }
+              };
+              const origOpen = XMLHttpRequest.prototype.open;
+              const origSend = XMLHttpRequest.prototype.send;
+              XMLHttpRequest.prototype.open = function(method, url) {
+                this._method = method; this._url = url; return origOpen.apply(this, arguments);
+              };
+              XMLHttpRequest.prototype.send = function(body) {
+                if (this._url && (this._url.includes('127.0.0.1') || this._url.includes('localhost'))) {
+                  const xhr = this;
+                  const u = this._url.toUpperCase();
+                  const m = (this._method || '').toUpperCase();
+                  if (m === 'CAPTURE' || u.includes('CAPTURE')) {
+                    pendingCaptureResolve = function(xml) { sendXhrResponse(xhr, xml); };
+                    AndroidMantraBridge.captureFinger(body || '');
+                    return;
+                  } else if (m === 'RDSERVICE' || u.includes('RDSERVICE')) {
+                    sendXhrResponse(xhr, window._cachedRdInfo || fakeRdInfo);
+                    return;
+                  } else if (m === 'DEVICEINFO' || u.includes('DEVICEINFO') || u.includes('INFO')) {
+                    sendXhrResponse(xhr, window._cachedDevInfo || fakeDeviceInfo);
+                    return;
+                  } else {
+                    sendXhrResponse(xhr, window._cachedRdInfo || fakeRdInfo);
+                    return;
+                  }
+                }
+                return origSend.apply(this, arguments);
+              };
+              const origFetch = window.fetch;
+              window.fetch = function(url, options) {
+                let urlStr = (typeof url === 'string') ? url : (url ? url.url : '');
+                if (urlStr && (urlStr.includes('127.0.0.1') || urlStr.includes('localhost'))) {
+                  return new Promise((resolve) => {
+                    const u = urlStr.toUpperCase();
+                    const m = (options && options.method ? options.method : '').toUpperCase();
+                    if (m === 'CAPTURE' || u.includes('CAPTURE')) {
+                      pendingCaptureResolve = function(xml) { resolve(new Response(xml, { status: 200 })); };
+                      let body = options && options.body ? options.body : '';
+                      AndroidMantraBridge.captureFinger(body);
+                    } else if (m === 'RDSERVICE' || u.includes('RDSERVICE')) {
+                      resolve(new Response(window._cachedRdInfo || fakeRdInfo, { status: 200 }));
+                    } else if (m === 'DEVICEINFO' || u.includes('DEVICEINFO') || u.includes('INFO')) {
+                      resolve(new Response(window._cachedDevInfo || fakeDeviceInfo, { status: 200 }));
+                    } else {
+                      resolve(new Response(window._cachedRdInfo || fakeRdInfo, { status: 200 }));
+                    }
+                  });
+                }
+                return origFetch.apply(this, arguments);
+              };
+              if (!window._mantraWatchdog) {
+                window._mantraWatchdog = setInterval(function() {
+                  let ddl = document.getElementById('ddlAVDM');
+                  if (ddl) {
+                    if (ddl.options.length === 0 || ddl.options[0].text.includes('--Select--') || (ddl.options.length === 1 && !ddl.options[0].text.includes('READY'))) {
+                      ensureDropdownReady();
+                    }
+                  }
+                }, 1000);
+              }
+              setTimeout(function() { ensureDropdownReady(); }, 500);
+            })();
+        """.trimIndent()
+        targetWebView.evaluateJavascript(js, null)
+    }
+
+    private fun injectMobileAppUI(targetWebView: WebView) {
+        val js = """
+            (function() {
+              var meta = document.querySelector('meta[name="viewport"]');
+              if (!meta) { meta = document.createElement('meta'); meta.name = 'viewport'; document.head.appendChild(meta); }
+              meta.content = 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=2.0, user-scalable=yes';
+              if (!document.getElementById('efpsMobileAppCss')) {
+                var style = document.createElement('style');
+                style.id = 'efpsMobileAppCss';
+                style.innerHTML = `
+                  html, body {
+                    width: 100% !important; min-width: 100% !important; max-width: 100% !important;
+                    margin: 0 !important; padding: 0 0 95px 0 !important;
+                    overflow-x: hidden !important;
+                    background-color: #f4f6f9 !important;
+                    background-image: none !important;
+                    font-size: 15px !important;
+                    box-sizing: border-box !important;
+                  }
+                  body::before, body::after, .body-content::before, .body-content::after {
+                    display: none !important; background-image: none !important; content: none !important;
+                  }
+                  .container, .body-content, #aadhaarauthcard {
+                    background-image: none !important;
+                    width: 100% !important; min-width: 100% !important; max-width: 100% !important;
+                    margin-left: 0 !important; margin-right: 0 !important;
+                    padding-left: 10px !important; padding-right: 10px !important;
+                    box-sizing: border-box !important;
+                  }
+                  #divnav, .navbar, .navbar-fixed-top { position: relative !important; width: 100% !important; max-width: 100% !important; margin: 0 0 8px 0 !important; }
+                  #divnav .container { width: 100% !important; padding: 4px 8px !important; }
+                  .navbar-toggle { display: none !important; }
+                  .navbar-header { float: none !important; display: flex !important; align-items: center !important; padding: 4px 0 !important; }
+                  .navbar-brand { font-size: 18px !important; font-weight: bold !important; padding: 10px 8px !important; height: auto !important; }
+                  .navbar-collapse, .navbar-collapse.collapse { display: block !important; visibility: visible !important; height: auto !important; max-height: none !important; overflow: visible !important; border-top: 1px solid rgba(255,255,255,0.2) !important; padding: 6px 0 !important; }
+                  .navbar-nav { float: none !important; margin: 0 !important; display: flex !important; flex-wrap: wrap !important; gap: 6px !important; align-items: center !important; }
+                  .navbar-nav > li { float: none !important; display: inline-block !important; position: relative !important; }
+                  .navbar-nav > li > a { padding: 7px 11px !important; font-size: 14px !important; font-weight: bold !important; color: #ffffff !important; background: rgba(255,255,255,0.14) !important; border-radius: 6px !important; line-height: 1.3 !important; }
+                  .navbar-nav > li.open > a, .navbar-nav > li > a:active { background: #2563eb !important; }
+                  .navbar-nav .dropdown-menu { position: absolute !important; top: 100% !important; left: 0 !important; z-index: 99999 !important; background: #ffffff !important; min-width: 210px !important; border-radius: 8px !important; box-shadow: 0 6px 20px rgba(0,0,0,0.28) !important; padding: 6px 0 !important; }
+                  .navbar-nav .dropdown-menu > li > a { color: #1e293b !important; font-size: 15px !important; font-weight: 600 !important; padding: 11px 14px !important; white-space: normal !important; border-bottom: 1px solid #f1f5f9 !important; }
+                  .navbar-nav.pull-right { margin-top: 6px !important; float: none !important; }
+                  .container.body-content { margin-top: 8px !important; }
+                  .row { margin-left: 0 !important; margin-right: 0 !important; width: 100% !important; }
+                  div[class*='col-'] { width: 100% !important; max-width: 100% !important; float: none !important; padding-left: 4px !important; padding-right: 4px !important; box-sizing: border-box !important; }
+                  div[style*='1024'], div[style*='width:'], table[style*='width:'] { max-width: 100% !important; }
+                  .card, .panel, .well { width: 100% !important; max-width: 100% !important; margin: 8px 0 !important; padding: 12px !important; border-radius: 12px !important; box-shadow: 0 2px 10px rgba(0,0,0,0.08) !important; background: #ffffff !important; box-sizing: border-box !important; }
+                  input[type='text'], input[type='tel'], input[type='number'], input[type='password'], select, .form-control, .form-Control {
+                    width: 100% !important; max-width: 100% !important; min-height: 48px !important; font-size: 17px !important; padding: 10px 12px !important; border-radius: 8px !important; border: 1.5px solid #94a3b8 !important; box-sizing: border-box !important;
+                  }
+                  #txtuserRationCard {
+                    font-size: 21px !important; font-weight: 800 !important; letter-spacing: 1px !important; height: 54px !important; border: 2px solid #2563eb !important; background: #f8fafc !important;
+                  }
+                  .btn, button, input[type='submit'], input[type='button'] {
+                    min-height: 46px !important; font-size: 16px !important; font-weight: bold !important; border-radius: 8px !important; padding: 10px 16px !important; margin-top: 6px !important;
+                  }
+                  #btnrationsearch, #btnreprintbill { width: 100% !important; display: block !important; margin-top: 10px !important; }
+                  table { width: 100% !important; font-size: 14px !important; }
+                  .efps-table-wrap { width: 100% !important; max-width: 100% !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; }
+                  td, th { padding: 8px 6px !important; word-break: break-word !important; }
+                  label { font-size: 15px !important; font-weight: bold !important; float: none !important; display: block !important; margin-top: 8px !important; }
+                  img#imgbio, img#imgotp, img#imgiris { padding-right: 0 !important; margin: 10px !important; }
+                `;
+                document.head.appendChild(style);
+              }
+              var imgs = document.querySelectorAll('img');
+              for (var k = 0; k < imgs.length; k++) {
+                var s = (imgs[k].getAttribute('src') || '').toLowerCase();
+                if (s.includes('watermark') || s.includes('tpds') || s.includes('back') || s.includes('bg')) {
+                  imgs[k].style.display = 'none';
+                }
+              }
+              var tables = document.querySelectorAll('table');
+              for (var i = 0; i < tables.length; i++) {
+                var t = tables[i];
+                if (t.closest('#billreceiptdetails') || t.id === 'table1') continue;
+                if (t.parentElement && !t.parentElement.classList.contains('efps-table-wrap')) {
+                  var wrap = document.createElement('div');
+                  wrap.className = 'efps-table-wrap';
+                  t.parentNode.insertBefore(wrap, t);
+                  wrap.appendChild(t);
+                }
+              }
+              function setNumericKeypad() {
+                var numInputs = document.querySelectorAll('#txtuserRationCard, #txtAadhaarOTP, input[name*="RationCard" i], input[id*="RationCard" i], input[id*="OTP" i]');
+                for (var j = 0; j < numInputs.length; j++) {
+                  var inp = numInputs[j];
+                  if (inp.getAttribute('type') === 'text') { inp.setAttribute('type', 'tel'); }
+                  inp.setAttribute('inputmode', 'numeric');
+                  inp.setAttribute('pattern', '[0-9]*');
+                }
+              }
+              setNumericKeypad();
+              setTimeout(setNumericKeypad, 800);
+            })();
+        """.trimIndent()
+        targetWebView.evaluateJavascript(js, null)
+    }
+
+    private fun toBase64(text: String?): String {
+        if (text.isNullOrEmpty()) return ""
+        return Base64.encodeToString(text.toByteArray(StandardCharsets.UTF_8), Base64.NO_WRAP)
+    }
+
+    inner class MantraRdBridge {
+
+        @JavascriptInterface
+        fun captureFinger(pidOptions: String?) {
+            activity.runOnUiThread {
+                if (isCaptureRunning) return@runOnUiThread
+                isCaptureRunning = true
+                mainHandler.removeCallbacksAndMessages(null)
+                mainHandler.postDelayed({
+                    if (isCaptureRunning) {
+                        isCaptureRunning = false
+                        webView.evaluateJavascript(
+                            "if(window.onAndroidRdCaptureCancel) window.onAndroidRdCaptureCancel();",
+                            null
+                        )
+                        Toast.makeText(
+                            activity,
+                            "Mantra RD Service જવાબ આપતી નથી, OTG ચેક કરીને ફરી ક્લિક કરો.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }, 25000L)
+
+                CookieManager.getInstance().flush()
+                val options = if (!pidOptions.isNullOrBlank() && pidOptions.contains("<PidOptions")) {
+                    pidOptions.replace("undefined", "").trim()
+                } else {
+                    """<?xml version="1.0"?><PidOptions ver="1.0"><Opts fCount="1" fType="2" iCount="0" pCount="0" format="0" pidVer="2.0" timeout="20000" posh="UNKNOWN" env="P" /><CustOpts></CustOpts></PidOptions>"""
+                }
+
+                try {
+                    val intent = mantraManager.buildMantraIntent("in.gov.uidai.rdservice.fp.CAPTURE").apply {
+                        putExtra("PID_OPTIONS", options)
+                    }
+                    rdCaptureLauncher.launch(intent)
+                } catch (_: Exception) {
+                    isCaptureRunning = false
+                    mainHandler.removeCallbacksAndMessages(null)
+                    webView.evaluateJavascript(
+                        "if(window.onAndroidRdCaptureCancel) window.onAndroidRdCaptureCancel();",
+                        null
+                    )
+                    Toast.makeText(
+                        activity,
+                        "Mantra RD Service Capture એરર! એપ ઇન્સ્ટોલ છે કે નહીં તે ચેક કરો.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun discoverDevice() {
+            activity.runOnUiThread {
+                triggerRdDiscovery()
+            }
+        }
+
+        @JavascriptInterface
+        fun showToast(msg: String?) {
+            if (msg.isNullOrBlank()) return
+            activity.runOnUiThread {
+                Toast.makeText(activity, msg, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+}
+4.3 SmartSettingsManager.kt
+package com.example.efpssmart
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONObject
+
+class SmartSettingsManager(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences("efps_smart_clicker_prefs", Context.MODE_PRIVATE)
+
+    companion object {
+        const val KEY_MASTER_ENABLED = "masterEnabled"
+        const val KEY_AUTO_MONTH = "autoMonth"
+        const val KEY_AUTO_CARD_FILL = "autoCardFill"
+        const val KEY_AUTO_MEMBER_NEXT = "autoMemberNext"
+        const val KEY_AUTO_ENTITLEMENT_NEXT = "autoEntitlementNext"
+        const val KEY_AUTO_SUMMARY_PAYMENT = "autoSummaryPayment"
+        const val KEY_AUTO_CASH_BILL = "autoCashBill"
+        const val KEY_AUTO_CONSENT_TICK = "autoConsentTick"
+        const val KEY_AUTO_MANTRA_DEVICE = "autoMantraDevice"
+        const val KEY_AUTO_FIRST_BILL_ROW = "autoFirstBillRow"
+        const val KEY_AUTO_SEARCH_AGAIN_ON_PRINT = "autoSearchAgainOnPrint"
+        const val KEY_AUTO_REFRESH_5MIN = "autoRefresh5Min"
+        const val KEY_AUTO_SAME_MEMBER_ON_STATE_SCHEME = "autoSameMemberOnStateScheme"
+        const val KEY_ANTI_FREEZE = "antiFreeze"
+    }
+
+    var isMasterEnabled: Boolean
+        get() = prefs.getBoolean(KEY_MASTER_ENABLED, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_MASTER_ENABLED, value).apply()
+        }
+
+    fun getBoolean(key: String, defaultVal: Boolean = true): Boolean {
+        return prefs.getBoolean(key, defaultVal)
+    }
+
+    fun setBoolean(key: String, value: Boolean) {
+        prefs.edit().putBoolean(key, value).apply()
+    }
+
+    fun getSettingsJsonObject(): JSONObject {
+        val json = JSONObject()
+        json.put(KEY_MASTER_ENABLED, isMasterEnabled)
+        json.put(KEY_AUTO_MONTH, getBoolean(KEY_AUTO_MONTH))
+        json.put(KEY_AUTO_CARD_FILL, getBoolean(KEY_AUTO_CARD_FILL))
+        json.put(KEY_AUTO_MEMBER_NEXT, getBoolean(KEY_AUTO_MEMBER_NEXT))
+        json.put(KEY_AUTO_ENTITLEMENT_NEXT, getBoolean(KEY_AUTO_ENTITLEMENT_NEXT))
+        json.put(KEY_AUTO_SUMMARY_PAYMENT, getBoolean(KEY_AUTO_SUMMARY_PAYMENT))
+        json.put(KEY_AUTO_CASH_BILL, getBoolean(KEY_AUTO_CASH_BILL))
+        json.put(KEY_AUTO_CONSENT_TICK, getBoolean(KEY_AUTO_CONSENT_TICK))
+        json.put(KEY_AUTO_MANTRA_DEVICE, getBoolean(KEY_AUTO_MANTRA_DEVICE))
+        json.put(KEY_AUTO_FIRST_BILL_ROW, getBoolean(KEY_AUTO_FIRST_BILL_ROW))
+        json.put(KEY_AUTO_SEARCH_AGAIN_ON_PRINT, getBoolean(KEY_AUTO_SEARCH_AGAIN_ON_PRINT))
+        json.put(KEY_AUTO_REFRESH_5MIN, getBoolean(KEY_AUTO_REFRESH_5MIN))
+        json.put(KEY_AUTO_SAME_MEMBER_ON_STATE_SCHEME, getBoolean(KEY_AUTO_SAME_MEMBER_ON_STATE_SCHEME))
+        json.put(KEY_ANTI_FREEZE, getBoolean(KEY_ANTI_FREEZE))
+        return json
+    }
+
+    fun getSettingsJsonString(): String = getSettingsJsonObject().toString()
+
+    fun getInjectedScript(): String {
+        val settingsJson = getSettingsJsonString()
+        return """
+            (function() {
+                try {
+                    window._efps_smart_settings = $settingsJson;
+                    if (window._efps_smart_initialized) {
+                        if (typeof window._efps_run_smart === 'function') {
+                            window._efps_run_smart();
+                        }
+                        return;
+                    }
+                    window._efps_smart_initialized = true;
+
+                    let hasClickedInStep = false;
+                    let searchAgainInterval = null;
+                    let cardListenersAttached = false;
+                    let memberListenersAttached = false;
+                    let printListenersAttached = false;
+                    let deterrentsApplied = false;
+                    let keepAlivePingInterval = null;
+
+                    const clickedKeys = new Set();
+                    const STORAGE_KEY_CARD = "efps_last_ration_card_no";
+                    const STORAGE_KEY_NFSA_MEMBER = "efps_last_nfsa_selected_member";
+                    const FIVE_MINUTES_MS = 5 * 60 * 1000;
+
+                    function getSettings() {
+                        return window._efps_smart_settings || {};
+                    }
+
+                    function getUrl() {
+                        return window.location.href || "";
+                    }
+
+                    function applyInteractionDeterrents() {
+                        const s = getSettings();
+                        const isAntiFreezeOn = Boolean(s.masterEnabled && s.antiFreeze);
+                        let style = document.getElementById("efps-deterrent-style");
+                        if (isAntiFreezeOn) {
+                            if (!style) {
+                                style = document.createElement("style");
+                                style.id = "efps-deterrent-style";
+                                style.textContent = "body, body *:not(input):not(textarea):not([contenteditable='true']) { -webkit-user-select: none !important; -moz-user-select: none !important; -ms-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; }";
+                                (document.head || document.documentElement).appendChild(style);
+                            }
+                        } else {
+                            if (style && style.parentNode) {
+                                style.parentNode.removeChild(style);
+                            }
+                        }
+
+                        if (deterrentsApplied) return;
+                        deterrentsApplied = true;
+
+                        document.addEventListener("contextmenu", (e) => {
+                            const curS = getSettings();
+                            if (curS.masterEnabled && curS.antiFreeze) {
+                                e.preventDefault();
+                            }
+                        }, { capture: true });
+
+                        document.addEventListener("selectstart", (e) => {
+                            const curS = getSettings();
+                            if (curS.masterEnabled && curS.antiFreeze) {
+                                const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : "";
+                                if (tag !== "input" && tag !== "textarea") {
+                                    e.preventDefault();
+                                }
+                            }
+                        }, { capture: true });
+                    }
+
+                    function isRationCardBillingPage() {
+                        const currentUrl = getUrl();
+                        if (currentUrl.includes("eFPSBill") || currentUrl.includes("/webBillingApp8")) return true;
+                        const bodyText = document.body ? (document.body.textContent || "") : "";
+                        return (
+                            bodyText.includes("રેશન કાર્ડ નંબર નાખો") ||
+                            bodyText.includes("Enter Ration Card No")
+                        );
+                    }
+
+                    function forceClickElement(el) {
+                        if (!el) return;
+                        try {
+                            el.scrollIntoView({ behavior: "instant", block: "center" });
+                            el.focus();
+                            el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, view: window }));
+                            el.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true, view: window }));
+                            el.click();
+                        } catch (e) {
+                            try { el.click(); } catch (err) {}
+                        }
+                    }
+
+                    function clickElementByText(texts, stepKey = "default") {
+                        if (hasClickedInStep || clickedKeys.has(stepKey)) return false;
+
+                        const elements = document.querySelectorAll(
+                            'button, input[type="submit"], input[type="button"], a, div[role="button"], span[role="button"]'
+                        );
+
+                        for (const el of elements) {
+                            if (el.offsetParent === null) continue;
+                            const label = (el.innerText || el.value || el.textContent || "").replace(/\s+/g, " ").trim();
+                            for (const t of texts) {
+                                if (label.includes(t)) {
+                                    hasClickedInStep = true;
+                                    clickedKeys.add(stepKey);
+                                    forceClickElement(el);
+                                    return true;
+                                }
+                            }
+                        }
+                        return false;
+                    }
+
+                    function triggerSearchAgain() {
+                        const s = getSettings();
+                        if (!s.masterEnabled || !s.autoSearchAgainOnPrint) return false;
+
+                        const searchAgainEls = Array.from(
+                            document.querySelectorAll('button, input[type="submit"], input[type="button"], a, div[role="button"], span[role="button"]')
+                        );
+                        const searchAgainBtn = searchAgainEls.find((el) => {
+                            const text = (el.innerText || el.value || el.textContent || "").trim();
+                            return text.includes("ફરીથિ રેશન કાર્ડની વિગત શોધો") || text.includes("ફરીથી રેશન કાર્ડની વિગત શોધો");
+                        });
+
+                        if (searchAgainBtn) {
+                            forceClickElement(searchAgainBtn);
+                            if (searchAgainInterval) {
+                                clearInterval(searchAgainInterval);
+                                searchAgainInterval = null;
+                            }
+                            return true;
+                        }
+                        return false;
+                    }
+
+                    function looksLikeCardInput(inp) {
+                        if (!inp || inp.offsetParent === null) return false;
+                        const meta = (
+                            (inp.id || "") + " " +
+                            (inp.name || "") + " " +
+                            (inp.placeholder || "") + " " +
+                            (inp.getAttribute("aria-label") || "")
+                        ).toLowerCase();
+
+                        const excluded = ["month", "date", "year", "otp", "captcha", "mobile", "phone", "qty", "quantity", "amount"];
+                        if (excluded.some((k) => meta.includes(k))) return false;
+
+                        return (
+                            meta.includes("card") ||
+                            meta.includes("ration") ||
+                            meta.includes("rc") ||
+                            inp.maxLength === 10 ||
+                            inp.maxLength === 12
+                        );
+                    }
+
+                    function saveCurrentPageSnapshot() {
+                        const s = getSettings();
+                        if (!s.masterEnabled || !s.autoCardFill || !isRationCardBillingPage()) return;
+                        const inputs = Array.from(
+                            document.querySelectorAll('input[type="text"], input[type="number"], input:not([type])')
+                        );
+                        const cardInput = inputs.find((inp) => looksLikeCardInput(inp) && (inp.value || "").trim().length >= 6);
+                        if (cardInput) {
+                            try { localStorage.setItem(STORAGE_KEY_CARD, cardInput.value.trim()); } catch(e) {}
+                        }
+                    }
+
+                    function handleRationCardSaveAndFill() {
+                        if (!isRationCardBillingPage()) return;
+
+                        const inputs = Array.from(
+                            document.querySelectorAll('input[type="text"], input[type="number"], input:not([type])')
+                        );
+
+                        if (!cardListenersAttached) {
+                            cardListenersAttached = true;
+                            inputs.forEach((inp) => {
+                                const saveVal = () => {
+                                    const s = getSettings();
+                                    if (!s.masterEnabled || !s.autoCardFill) return;
+                                    const val = (inp.value || "").trim();
+                                    if (val.length >= 6 && looksLikeCardInput(inp)) {
+                                        try { localStorage.setItem(STORAGE_KEY_CARD, val); } catch(e) {}
+                                    }
+                                };
+                                inp.addEventListener("input", saveVal);
+                                inp.addEventListener("change", saveVal);
+                                inp.addEventListener("blur", saveVal);
+                            });
+
+                            document.addEventListener("click", (e) => {
+                                const s = getSettings();
+                                if (!s.masterEnabled || !s.autoCardFill) return;
+                                const btn = e.target.closest('button, input[type="submit"], input[type="button"], a');
+                                if (btn) {
+                                    const txt = (btn.innerText || btn.value || "").trim();
+                                    if (txt.includes("રેશન કાર્ડની વિગત શોધો") || txt.includes("શોધો")) {
+                                        const cardInput = inputs.find((i) => looksLikeCardInput(i) && (i.value || "").trim().length >= 6);
+                                        if (cardInput) {
+                                            try { localStorage.setItem(STORAGE_KEY_CARD, cardInput.value.trim()); } catch(e) {}
+                                        }
+                                    }
+                                }
+                            });
+                        }
+
+                        const s = getSettings();
+                        if (!s.masterEnabled || !s.autoCardFill) return;
+
+                        const currentUrl = getUrl();
+                        let savedCard = null;
+                        try { savedCard = localStorage.getItem(STORAGE_KEY_CARD); } catch(e) {}
+                        if (
+                            savedCard &&
+                            !currentUrl.includes("BillPrint") &&
+                            !currentUrl.includes("MakePayment") &&
+                            !currentUrl.includes("RePrintBill")
+                        ) {
+                            const targetInput = inputs.find((inp) => looksLikeCardInput(inp) && (inp.value || "").trim() === "");
+                            if (targetInput && targetInput.value !== savedCard) {
+                                targetInput.value = savedCard;
+                                targetInput.dispatchEvent(new Event("input", { bubbles: true }));
+                                targetInput.dispatchEvent(new Event("change", { bubbles: true }));
+                            }
+                        }
+                    }
+
+                    function autoSelectCurrentMonth() {
+                        const s = getSettings();
+                        if (!s.masterEnabled || !s.autoMonth) return;
+
+                        const selects = document.querySelectorAll("select");
+                        const now = new Date();
+                        const currentMonthNum = String(now.getMonth() + 1);
+                        const currentMonthPadded = currentMonthNum.padStart(2, "0");
+                        const currentYear = String(now.getFullYear());
+                        const monthNames = [
+                            "January", "February", "March", "April", "May", "June",
+                            "July", "August", "September", "October", "November", "December"
+                        ];
+                        const gujaratiMonths = [
+                            "જાન્યુઆરી", "ફેબ્રુઆરી", "માર્ચ", "એપ્રિલ", "મે", "જૂન",
+                            "જુલાઈ", "ઑગસ્ટ", "સપ્ટેમ્બર", "ઑક્ટોબર", "નવેમ્બર", "ડિસેમ્બર"
+                        ];
+
+                        const currentMonthName = monthNames[now.getMonth()];
+                        const currentGujaratiMonth = gujaratiMonths[now.getMonth()];
+
+                        selects.forEach((select) => {
+                            const optionTexts = Array.from(select.options).map((o) => o.text || "");
+                            const hasMonthLabel = optionTexts.some(
+                                (txt) =>
+                                    monthNames.some((m) => txt.toLowerCase().includes(m.toLowerCase())) ||
+                                    gujaratiMonths.some((gm) => txt.includes(gm))
+                            );
+
+                            if (!hasMonthLabel) return;
+
+                            const options = Array.from(select.options);
+
+                            let matchedOpt = options.find((opt) => {
+                                const t = (opt.text || "").toLowerCase();
+                                return (
+                                    (t.includes(currentMonthName.toLowerCase()) || opt.text.includes(currentGujaratiMonth)) &&
+                                    opt.text.includes(currentYear)
+                                );
+                            });
+
+                            if (!matchedOpt) {
+                                matchedOpt = options.find((opt) => {
+                                    const t = (opt.text || "").toLowerCase();
+                                    return (
+                                        opt.value === currentMonthNum ||
+                                        opt.value === currentMonthPadded ||
+                                        t.includes(currentMonthName.toLowerCase()) ||
+                                        opt.text.includes(currentGujaratiMonth)
+                                    );
+                                });
+                            }
+
+                            if (matchedOpt && select.value !== matchedOpt.value) {
+                                select.value = matchedOpt.value;
+                                select.dispatchEvent(new Event("change", { bubbles: true }));
+                            }
+                        });
+                    }
+
+                    function isNfsaCurrentlyChecked() {
+                        const bodyText = document.body ? (document.body.textContent || "") : "";
+                        const radios = Array.from(document.querySelectorAll('input[type="radio"]'));
+                        const nfsaRadio = radios.find((r) => {
+                            const containerText = (r.closest("label, td, div, span") || r.parentElement)?.innerText || "";
+                            return containerText.includes("NFSA") && containerText.includes("વિનામૂલ્યે");
+                        });
+                        if (nfsaRadio) return Boolean(nfsaRadio.checked);
+                        return bodyText.includes("NFSA વિનામૂલ્યે");
+                    }
+
+                    function extractMemberIdentifier(container) {
+                        if (!container) return "";
+                        const rawText = (container.innerText || "").replace(/\s+/g, " ").trim();
+                        const aadhaarMatch = rawText.match(/(?:X{2,4}[-\s]?){2}\d{4}|\b\d{4}[-\s]?\d{4}[-\s]?\d{4}\b/);
+                        if (aadhaarMatch) {
+                            return aadhaarMatch[0].replace(/\s+/g, " ").trim();
+                        }
+                        const cells = Array.from(container.querySelectorAll("td, th"));
+                        if (cells.length > 0) {
+                            return (cells[0].innerText || "").replace(/\s+/g, " ").trim();
+                        }
+                        return rawText.slice(0, 80);
+                    }
+
+                    function saveSelectedNfsaMemberFromTarget(target) {
+                        if (!target || !getUrl().includes("ValidateRationCardDetails")) return;
+                        const container = target.closest("tr") || target.closest("label") || target.closest("div");
+                        if (!container) return;
+
+                        const text = (container.innerText || "").trim();
+                        if (!text || text.includes("NFSA") || text.includes("રાજ્ય સરકાર")) return;
+
+                        const identifier = extractMemberIdentifier(container);
+                        if (identifier && identifier.length >= 4 && isNfsaCurrentlyChecked()) {
+                            try { localStorage.setItem(STORAGE_KEY_NFSA_MEMBER, identifier); } catch(e) {}
+                        }
+                    }
+
+                    function clickSavedMemberOnStateScheme() {
+                        const s = getSettings();
+                        if (!s.masterEnabled || !s.autoSameMemberOnStateScheme) return false;
+                        if (!getUrl().includes("ValidateRationCardDetails")) return false;
+                        if (clickedKeys.has("stateSchemeMember")) return false;
+
+                        let savedMember = "";
+                        try { savedMember = (localStorage.getItem(STORAGE_KEY_NFSA_MEMBER) || "").trim(); } catch(e) {}
+                        if (!savedMember) return false;
+
+                        const rows = Array.from(document.querySelectorAll("table tr")).filter((tr) => {
+                            const hasHeaders = tr.querySelectorAll("th").length > 0;
+                            const txt = (tr.innerText || "").trim();
+                            return !hasHeaders && txt.length > 3 && !txt.includes("NFSA") && !txt.includes("રાજ્ય સરકાર");
+                        });
+
+                        const matchedRow = rows.find((tr) => {
+                            const normalizedRowText = (tr.innerText || "").replace(/\s+/g, " ").trim();
+                            return normalizedRowText.includes(savedMember);
+                        });
+
+                        if (!matchedRow) return false;
+
+                        clickedKeys.add("stateSchemeMember");
+                        const radio = matchedRow.querySelector('input[type="radio"]');
+                        const clickableChild = matchedRow.querySelector("a, button, input[type='button'], input[type='submit'], label");
+                        const firstCell = matchedRow.querySelector("td");
+
+                        if (radio) {
+                            if (!radio.checked) {
+                                forceClickElement(radio);
+                                if (!radio.checked) {
+                                    radio.checked = true;
+                                    radio.dispatchEvent(new Event("change", { bubbles: true }));
+                                }
+                            }
+                        } else if (clickableChild) {
+                            forceClickElement(clickableChild);
+                        } else if (firstCell) {
+                            forceClickElement(firstCell);
+                        } else {
+                            forceClickElement(matchedRow);
+                        }
+
+                        if (s.autoMemberNext) {
+                            setTimeout(() => {
+                                clickElementByText(["Next", "Submit", "આગળ", "વિગત"], "memberNextAfterStateScheme");
+                            }, 500);
+                        }
+                        return true;
+                    }
+
+                    function watchMemberSelection() {
+                        if (memberListenersAttached) return;
+                        memberListenersAttached = true;
+
+                        document.addEventListener("change", (e) => {
+                            if (!e.target || !getUrl().includes("ValidateRationCardDetails")) return;
+                            const s = getSettings();
+                            if (!s.masterEnabled) return;
+
+                            if (e.target.type === "radio") {
+                                const containerText = (e.target.closest("label, td, div, span") || e.target.parentElement)?.innerText || "";
+
+                                if (containerText.includes("રાજ્ય સરકારની યોજનાઓ") && e.target.checked) {
+                                    if (s.autoSameMemberOnStateScheme) {
+                                        setTimeout(() => {
+                                            clickSavedMemberOnStateScheme();
+                                        }, 350);
+                                    }
+                                    return;
+                                }
+
+                                if (!containerText.includes("NFSA") && !containerText.includes("રાજ્ય સરકાર")) {
+                                    saveSelectedNfsaMemberFromTarget(e.target);
+
+                                    if (s.autoMemberNext) {
+                                        setTimeout(() => {
+                                            clickElementByText(["Next", "Submit", "આગળ", "વિગત"], "memberNextOnSelect");
+                                        }, 400);
+                                    }
+                                }
+                            }
+                        });
+
+                        document.addEventListener("click", (e) => {
+                            if (!getUrl().includes("ValidateRationCardDetails")) return;
+                            const s = getSettings();
+                            if (!s.masterEnabled) return;
+
+                            const clickedEl = e.target.closest("tr, a, label, input[type='radio'], div, span");
+                            if (!clickedEl) return;
+
+                            const elText = (clickedEl.innerText || "").trim();
+                            if (elText.includes("રાજ્ય સરકારની યોજનાઓ")) {
+                                if (s.autoSameMemberOnStateScheme) {
+                                    setTimeout(() => {
+                                        clickSavedMemberOnStateScheme();
+                                    }, 400);
+                                }
+                                return;
+                            }
+
+                            const row = e.target.closest("tr, a, label");
+                            if (row) {
+                                const text = row.innerText || "";
+                                if (!text.includes("NFSA") && !text.includes("રાજ્ય સરકાર") && text.trim().length > 3) {
+                                    saveSelectedNfsaMemberFromTarget(row);
+
+                                    if (s.autoMemberNext) {
+                                        setTimeout(() => {
+                                            clickElementByText(["Next", "Submit", "આગળ"], "memberNextOnClick");
+                                        }, 500);
+                                    }
+                                }
+                            }
+                        });
+                    }
+
+                    function handleEntitlementStep() {
+                        const s = getSettings();
+                        if (!s.masterEnabled || !s.autoEntitlementNext) return;
+                        if (getUrl().includes("GetEntitlement")) {
+                            setTimeout(() => {
+                                const curS = getSettings();
+                                if (curS.masterEnabled && curS.autoEntitlementNext) {
+                                    clickElementByText(["Next »", "Next"], "entitlementNext");
+                                }
+                            }, 600);
+                        }
+                    }
+
+                    function handleSummaryStep() {
+                        const s = getSettings();
+                        if (!s.masterEnabled || !s.autoSummaryPayment || clickedKeys.has("summaryPayment")) return;
+                        if (!getUrl().includes("GetSummaryEntitlement")) return;
+
+                        setTimeout(() => {
+                            const curS = getSettings();
+                            if (!curS.masterEnabled || !curS.autoSummaryPayment || hasClickedInStep || clickedKeys.has("summaryPayment")) return;
+
+                            const candidates = Array.from(
+                                document.querySelectorAll('button, input[type="submit"], input[type="button"], a, div[role="button"], span[role="button"]')
+                            );
+
+                            const paymentBtn = candidates.find((el) => {
+                                if (el.offsetParent === null) return false;
+                                const txt = (el.innerText || el.value || el.textContent || "").replace(/\s+/g, " ").trim();
+                                return txt === "Payment »" || txt === "Payment" || txt.startsWith("Payment");
+                            });
+
+                            if (paymentBtn) {
+                                hasClickedInStep = true;
+                                clickedKeys.add("summaryPayment");
+                                forceClickElement(paymentBtn);
+                            }
+                        }, 600);
+                    }
+
+                    function handleMakePaymentStep() {
+                        const s = getSettings();
+                        if (!s.masterEnabled || !s.autoCashBill) return;
+                        const bodyText = document.body ? (document.body.textContent || "") : "";
+                        if (getUrl().includes("MakePayment") || bodyText.includes("કૅશ બીલ બનાવો")) {
+                            setTimeout(() => {
+                                const curS = getSettings();
+                                if (curS.masterEnabled && curS.autoCashBill) {
+                                    clickElementByText(["કૅશ બીલ બનાવો", "કેશ બીલ બનાવો", "કૅશ બીલ"], "cashBill");
+                                }
+                            }, 800);
+                        }
+                    }
+
+                    function handleConsentCheckbox() {
+                        const s = getSettings();
+                        if (!s.masterEnabled || !s.autoConsentTick) return;
+                        if (getUrl().includes("ConsentValidation")) {
+                            setTimeout(() => {
+                                const curS = getSettings();
+                                if (!curS.masterEnabled || !curS.autoConsentTick) return;
+                                const checkboxes = document.querySelectorAll('input[type="checkbox"]');
+                                checkboxes.forEach((cb) => {
+                                    if (!cb.checked) {
+                                        cb.click();
+                                        if (!cb.checked) {
+                                            cb.checked = true;
+                                            cb.dispatchEvent(new Event("change", { bubbles: true }));
+                                            cb.dispatchEvent(new Event("click", { bubbles: true }));
+                                        }
+                                    }
+                                });
+                            }, 500);
+                        }
+                    }
+
+                    function handleDeviceSelectionStep() {
+                        const s = getSettings();
+                        if (!s.masterEnabled || !s.autoMantraDevice || clickedKeys.has("mantraDevice")) return;
+                        const bodyText = document.body ? (document.body.textContent || "") : "";
+                        if (getUrl().includes("AadhaarDeviceSelection") || bodyText.includes("Device Selection")) {
+                            setTimeout(() => {
+                                const curS = getSettings();
+                                if (!curS.masterEnabled || !curS.autoMantraDevice || clickedKeys.has("mantraDevice")) return;
+
+                                const elements = Array.from(
+                                    document.querySelectorAll('button, input[type="submit"], input[type="button"], a, div[role="button"], span[role="button"]')
+                                );
+
+                                const mantraBtn = elements.find((el) => {
+                                    if (el.offsetParent === null) return false;
+                                    const text = (el.innerText || el.value || el.textContent || "").replace(/\s+/g, " ").trim();
+                                    return text === "Mantra Device" || text.startsWith("Mantra Device");
+                                });
+
+                                if (mantraBtn) {
+                                    clickedKeys.add("mantraDevice");
+                                    forceClickElement(mantraBtn);
+                                }
+                            }, 600);
+                        }
+                    }
+
+                    function handleFirstBillRowClick() {
+                        const s = getSettings();
+                        if (!s.masterEnabled || !s.autoFirstBillRow || hasClickedInStep || clickedKeys.has("firstBillRow")) return;
+                        const bodyText = document.body ? (document.body.textContent || "") : "";
+                        if (getUrl().includes("RePrintBill") || bodyText.includes("બીલ પ્રીંન્ટ કરવા બીલ ઉપર ક્લીક કરો")) {
+                            setTimeout(() => {
+                                const curS = getSettings();
+                                if (!curS.masterEnabled || !curS.autoFirstBillRow || hasClickedInStep || clickedKeys.has("firstBillRow")) return;
+
+                                const rows = Array.from(document.querySelectorAll("table tr")).filter((tr) => {
+                                    const hasHeaders = tr.querySelectorAll("th").length > 0;
+                                    const cellsText = (tr.innerText || "").trim();
+                                    return !hasHeaders && cellsText.length > 0;
+                                });
+
+                                if (rows.length > 0) {
+                                    const firstRow = rows[0];
+                                    const clickableChild = firstRow.querySelector("a, button, input[type='button'], input[type='submit']");
+                                    const firstCell = firstRow.querySelector("td");
+
+                                    hasClickedInStep = true;
+                                    clickedKeys.add("firstBillRow");
+                                    if (clickableChild) {
+                                        forceClickElement(clickableChild);
+                                    } else if (firstCell) {
+                                        forceClickElement(firstCell);
+                                    } else {
+                                        forceClickElement(firstRow);
+                                    }
+                                }
+                            }, 800);
+                        }
+                    }
+
+                    function handlePrintToSearchAgain() {
+                        if (printListenersAttached) return;
+                        const bodyText = document.body ? (document.body.textContent || "") : "";
+                        if (getUrl().includes("BillPrint") || bodyText.includes("પ્રીંટ બીલ")) {
+                            printListenersAttached = true;
+                            const startSearchingClick = () => {
+                                const s = getSettings();
+                                if (!s.masterEnabled || !s.autoSearchAgainOnPrint) return;
+                                triggerSearchAgain();
+                                if (!searchAgainInterval) {
+                                    let attempts = 0;
+                                    searchAgainInterval = setInterval(() => {
+                                        attempts++;
+                                        const curS = getSettings();
+                                        if (!curS.masterEnabled || !curS.autoSearchAgainOnPrint || triggerSearchAgain() || attempts > 25) {
+                                            clearInterval(searchAgainInterval);
+                                            searchAgainInterval = null;
+                                        }
+                                    }, 300);
+                                }
+                            };
+
+                            document.addEventListener("click", (e) => {
+                                const s = getSettings();
+                                if (!s.masterEnabled || !s.autoSearchAgainOnPrint) return;
+                                const target = e.target.closest('button, input[type="submit"], input[type="button"], a, div[role="button"], span[role="button"]');
+                                if (!target) return;
+                                const label = (target.innerText || target.value || target.textContent || "").trim();
+                                if (label.includes("પ્રીંટ બીલ") || label.includes("પ્રિન્ટ બીલ")) {
+                                    setTimeout(startSearchingClick, 300);
+                                }
+                            });
+
+                            window.addEventListener("afterprint", () => {
+                                setTimeout(startSearchingClick, 300);
+                            });
+                        }
+                    }
+
+                    function setupFiveMinAutoRefresh() {
+                        if (keepAlivePingInterval) {
+                            clearInterval(keepAlivePingInterval);
+                            keepAlivePingInterval = null;
+                        }
+                        const s = getSettings();
+                        if (s.masterEnabled && s.autoRefresh5Min) {
+                            keepAlivePingInterval = setInterval(() => {
+                                const curS = getSettings();
+                                if (!curS.masterEnabled || !curS.autoRefresh5Min) return;
+                                try {
+                                    const pingUrl = getUrl();
+                                    fetch(pingUrl, {
+                                        method: "GET",
+                                        credentials: "include",
+                                        cache: "no-store"
+                                    }).then((res) => {
+                                        console.log("[eFPS Smart] 5-min session keep-alive status:", res.status);
+                                    }).catch((err) => {
+                                        console.warn("[eFPS Smart] 5-min ping error:", err);
+                                    });
+                                } catch(e) {}
+                            }, FIVE_MINUTES_MS);
+                        }
+                    }
+
+                    function runAll() {
+                        const s = getSettings();
+                        if (!s.masterEnabled) {
+                            if (keepAlivePingInterval) {
+                                clearInterval(keepAlivePingInterval);
+                                keepAlivePingInterval = null;
+                            }
+                            applyInteractionDeterrents();
+                            return;
+                        }
+
+                        hasClickedInStep = false;
+                        applyInteractionDeterrents();
+                        setupFiveMinAutoRefresh();
+                        handleRationCardSaveAndFill();
+                        autoSelectCurrentMonth();
+                        watchMemberSelection();
+                        handleEntitlementStep();
+                        handleSummaryStep();
+                        handleMakePaymentStep();
+                        handleConsentCheckbox();
+                        handleDeviceSelectionStep();
+                        handleFirstBillRowClick();
+                        handlePrintToSearchAgain();
+                    }
+
+                    document.addEventListener("visibilitychange", () => {
+                        if (document.visibilityState === "hidden") {
+                            saveCurrentPageSnapshot();
+                        }
+                    });
+
+                    window.addEventListener("pagehide", () => {
+                        saveCurrentPageSnapshot();
+                    });
+
+                    window._efps_run_smart = function() {
+                        runAll();
+                    };
+
+                    window._efps_update_settings = function(newSettings) {
+                        const oldSettings = window._efps_smart_settings || {};
+                        window._efps_smart_settings = newSettings;
+                        Object.keys(newSettings).forEach((k) => {
+                            if (newSettings[k] === true && oldSettings[k] !== true) {
+                                clickedKeys.clear();
+                            }
+                        });
+                        runAll();
+                    };
+
+                    if (!window._efps_mutation_observer && window.MutationObserver) {
+                        let debounceTimer = null;
+                        window._efps_mutation_observer = new MutationObserver(() => {
+                            if (debounceTimer) clearTimeout(debounceTimer);
+                            debounceTimer = setTimeout(() => {
+                                runAll();
+                            }, 300);
+                        });
+                        window._efps_mutation_observer.observe(document.documentElement || document.body, {
+                            childList: true,
+                            subtree: true
+                        });
+                    }
+
+                    if (document.readyState === "complete" || document.readyState === "interactive") {
+                        runAll();
+                    } else {
+                        window.addEventListener("load", runAll, { once: true });
+                    }
+
+                } catch (e) {
+                    console.error("eFPS Smart Clicker Error:", e);
+                }
+            })();
+        """.trimIndent()
+    }
+}
+4.4 SmartSettingsBottomSheet.kt
+package com.example.efpssmart
+
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.TextView
+import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.switchmaterial.SwitchMaterial
+
+class SmartSettingsBottomSheet() : BottomSheetDialogFragment() {
+
+    private var smartSettingsManager: SmartSettingsManager? = null
+    private var onSettingsChanged: (() -> Unit)? = null
+
+    constructor(
+        smartSettingsManager: SmartSettingsManager,
+        onSettingsChanged: () -> Unit
+    ) : this() {
+        this.smartSettingsManager = smartSettingsManager
+        this.onSettingsChanged = onSettingsChanged
+    }
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View? {
+        return inflater.inflate(R.layout.bottom_sheet_smart_settings, container, false)
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        val manager = smartSettingsManager ?: SmartSettingsManager(requireContext())
+
+        val btnClose = view.findViewById<ImageView>(R.id.btnCloseSheet)
+        btnClose.setOnClickListener { dismiss() }
+
+        val cardMasterSwitch = view.findViewById<MaterialCardView>(R.id.cardMasterSwitch)
+        val ivMasterStatusIcon = view.findViewById<ImageView>(R.id.ivMasterStatusIcon)
+        val tvMasterTitle = view.findViewById<TextView>(R.id.tvMasterTitle)
+        val tvMasterSubtitle = view.findViewById<TextView>(R.id.tvMasterSubtitle)
+        val swMaster = view.findViewById<SwitchMaterial>(R.id.swMaster)
+
+        fun updateMasterUi(isEnabled: Boolean) {
+            if (isEnabled) {
+                cardMasterSwitch.setCardBackgroundColor(Color.parseColor("#F0FDF4"))
+                cardMasterSwitch.strokeColor = Color.parseColor("#16A34A")
+                ivMasterStatusIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#16A34A"))
+                tvMasterTitle.text = "Auto Clicker ON"
+                tvMasterTitle.setTextColor(Color.parseColor("#16A34A"))
+                tvMasterSubtitle.text = "Status: ACTIVE (Green)"
+                tvMasterSubtitle.setTextColor(Color.parseColor("#15803D"))
+            } else {
+                cardMasterSwitch.setCardBackgroundColor(Color.parseColor("#FEF2F2"))
+                cardMasterSwitch.strokeColor = Color.parseColor("#DC2626")
+                ivMasterStatusIcon.imageTintList = ColorStateList.valueOf(Color.parseColor("#DC2626"))
+                tvMasterTitle.text = "Auto Clicker OFF"
+                tvMasterTitle.setTextColor(Color.parseColor("#DC2626"))
+                tvMasterSubtitle.text = "Status: PAUSED (Red) • Tap to ON"
+                tvMasterSubtitle.setTextColor(Color.parseColor("#B91C1C"))
+            }
+        }
+
+        swMaster.isChecked = manager.isMasterEnabled
+        updateMasterUi(manager.isMasterEnabled)
+
+        cardMasterSwitch.setOnClickListener {
+            swMaster.toggle()
+        }
+
+        swMaster.setOnCheckedChangeListener { _, isChecked ->
+            manager.isMasterEnabled = isChecked
+            updateMasterUi(isChecked)
+            onSettingsChanged?.invoke()
+        }
+
+        setupSwitch(view, manager, R.id.swAutoMonth, SmartSettingsManager.KEY_AUTO_MONTH)
+        setupSwitch(view, manager, R.id.swAutoCardFill, SmartSettingsManager.KEY_AUTO_CARD_FILL)
+        setupSwitch(view, manager, R.id.swAutoMemberNext, SmartSettingsManager.KEY_AUTO_MEMBER_NEXT)
+        setupSwitch(view, manager, R.id.swAutoEntitlementNext, SmartSettingsManager.KEY_AUTO_ENTITLEMENT_NEXT)
+        setupSwitch(view, manager, R.id.swAutoSummaryPayment, SmartSettingsManager.KEY_AUTO_SUMMARY_PAYMENT)
+        setupSwitch(view, manager, R.id.swAutoCashBill, SmartSettingsManager.KEY_AUTO_CASH_BILL)
+        setupSwitch(view, manager, R.id.swAutoConsentTick, SmartSettingsManager.KEY_AUTO_CONSENT_TICK)
+        setupSwitch(view, manager, R.id.swAutoMantraDevice, SmartSettingsManager.KEY_AUTO_MANTRA_DEVICE)
+        setupSwitch(view, manager, R.id.swAutoFirstBillRow, SmartSettingsManager.KEY_AUTO_FIRST_BILL_ROW)
+        setupSwitch(view, manager, R.id.swAutoSearchAgainOnPrint, SmartSettingsManager.KEY_AUTO_SEARCH_AGAIN_ON_PRINT)
+        setupSwitch(view, manager, R.id.swAutoRefresh5Min, SmartSettingsManager.KEY_AUTO_REFRESH_5MIN)
+        setupSwitch(view, manager, R.id.swAutoSameMemberOnStateScheme, SmartSettingsManager.KEY_AUTO_SAME_MEMBER_ON_STATE_SCHEME)
+        setupSwitch(view, manager, R.id.swAntiFreeze, SmartSettingsManager.KEY_ANTI_FREEZE)
+    }
+
+    private fun setupSwitch(
+        parent: View,
+        manager: SmartSettingsManager,
+        switchId: Int,
+        key: String
+    ) {
+        val switchView = parent.findViewById<SwitchMaterial>(switchId) ?: return
+        switchView.isChecked = manager.getBoolean(key, true)
+        switchView.setOnCheckedChangeListener { _, isChecked ->
+            manager.setBoolean(key, isChecked)
+            onSettingsChanged?.invoke()
+        }
+    }
+}
+4.5 MantraRDServiceManager.kt
+package com.example.efpssmart
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
+import android.os.Build
+
+class MantraRDServiceManager(
+    private val context: Context,
+    private val onStatusChanged: (Status, String) -> Unit
+) {
+
+    enum class Status {
+        CHECKING,
+        READY,
+        NOT_FOUND
+    }
+
+    companion object {
+        const val PKG_MANTRA_MFS110 = "com.mantra.mfs110.rdservice"
+        private val MANTRA_PACKAGES = listOf(
+            PKG_MANTRA_MFS110,
+            "com.mantra.mfs110.clientmanagement",
+            "com.mantra.rdservice",
+            "com.mantra.clientmanagement",
+            "com.mantra.mis100v2.rdservice"
+        )
+    }
+
+    private var receiverRegistered = false
+
+    private val usbReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            if (action == UsbManager.ACTION_USB_DEVICE_ATTACHED ||
+                action == UsbManager.ACTION_USB_DEVICE_DETACHED
+            ) {
+                refreshStatus()
+            }
+        }
+    }
+
+    fun initStatus() {
+        registerUsbReceiver()
+        refreshStatus()
+    }
+
+    fun refreshStatus() {
+        onStatusChanged(Status.CHECKING, context.getString(R.string.rd_status_checking))
+        val installedPkg = getInstalledMantraPackage()
+        if (installedPkg == null) {
+            onStatusChanged(Status.NOT_FOUND, context.getString(R.string.rd_status_not_found))
+            return
+        }
+
+        val usbConnected = hasMantraOrUsbDeviceAttached()
+        val label = if (usbConnected) {
+            "Mantra MFS110 READY (USB)"
+        } else {
+            context.getString(R.string.rd_status_ready)
+        }
+        onStatusChanged(Status.READY, label)
+    }
+
+    fun getInstalledMantraPackage(): String? {
+        val pm = context.packageManager
+        for (pkg in MANTRA_PACKAGES) {
+            try {
+                pm.getPackageInfo(pkg, 0)
+                return pkg
+            } catch (_: Exception) {
+            }
+        }
+        val infoIntent = Intent("in.gov.uidai.rdservice.fp.INFO")
+        val resolved = pm.queryIntentActivities(infoIntent, 65536)
+        if (resolved.isNotEmpty()) {
+            for (r in resolved) {
+                if (r.activityInfo.packageName.lowercase().contains("mantra")) {
+                    return r.activityInfo.packageName
+                }
+            }
+            return resolved[0].activityInfo.packageName
+        }
+        return null
+    }
+
+    fun buildMantraIntent(action: String): Intent {
+        val intent = Intent(action)
+        val list = context.packageManager.queryIntentActivities(intent, 65536)
+        if (list.isNotEmpty()) {
+            for (info in list) {
+                val pkg = info.activityInfo.packageName
+                if (PKG_MANTRA_MFS110 == pkg) {
+                    intent.setPackage(pkg)
+                    return intent
+                }
+            }
+            for (info in list) {
+                val pkg = info.activityInfo.packageName
+                if (pkg.lowercase().contains("mantra")) {
+                    intent.setPackage(pkg)
+                    return intent
+                }
+            }
+            try {
+                intent.setPackage(list[0].activityInfo.packageName)
+            } catch (_: Exception) {
+            }
+        }
+        return intent
+    }
+
+    private fun hasMantraOrUsbDeviceAttached(): Boolean {
+        return try {
+            val usbManager = context.getSystemService(Context.USB_SERVICE) as? UsbManager ?: return false
+            val devices: Map<String, UsbDevice> = usbManager.deviceList
+            devices.isNotEmpty()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun registerUsbReceiver() {
+        if (receiverRegistered) return
+        try {
+            val filter = IntentFilter().apply {
+                addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
+                addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                context.registerReceiver(usbReceiver, filter)
+            }
+            receiverRegistered = true
+        } catch (_: Exception) {
+        }
+    }
+
+    fun onDestroy() {
+        if (receiverRegistered) {
+            try {
+                context.unregisterReceiver(usbReceiver)
+            } catch (_: Exception) {
+            }
+            receiverRegistered = false
+        }
+    }
+}
+4.6 ProfileCredentialsManager.kt
+package com.example.efpssmart
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONObject
+
+class ProfileCredentialsManager(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    companion object {
+        private const val PREFS_NAME = "efps_profile_prefs"
+        private const val KEY_LOGIN_ID = "login_id"
+        private const val KEY_PASSWORD = "password"
+        private const val KEY_FPS_UID = "fps_uid"
+    }
+
+    var loginId: String
+        get() = prefs.getString(KEY_LOGIN_ID, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_LOGIN_ID, value.trim()).apply()
+
+    var password: String
+        get() = prefs.getString(KEY_PASSWORD, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PASSWORD, value).apply()
+
+    var fpsUid: String
+        get() = prefs.getString(KEY_FPS_UID, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_FPS_UID, value.trim()).apply()
+
+    fun saveAll(loginId: String, password: String, fpsUid: String) {
+        prefs.edit()
+            .putString(KEY_LOGIN_ID, loginId.trim())
+            .putString(KEY_PASSWORD, password)
+            .putString(KEY_FPS_UID, fpsUid.trim())
+            .apply()
+    }
+
+    fun clearAll() {
+        prefs.edit().clear().apply()
+    }
+
+    fun hasCredentials(): Boolean {
+        return loginId.isNotEmpty() || password.isNotEmpty() || fpsUid.isNotEmpty()
+    }
+
+    fun buildAutoFillScript(): String {
+        val idJson = JSONObject.quote(loginId)
+        val passJson = JSONObject.quote(password)
+        val uidJson = JSONObject.quote(fpsUid)
+
+        return """
+            (function() {
+                var loginIdVal = $idJson;
+                var passVal = $passJson;
+                var fpsUidVal = $uidJson;
+                if (!loginIdVal && !passVal && !fpsUidVal) return;
+
+                function setVal(el, val) {
+                    if (!el || !val) return false;
+                    if (el.value === val) return true;
+                    try {
+                        var proto = el.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+                        var setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+                        if (setter) { setter.call(el, val); } else { el.value = val; }
+                        el.dispatchEvent(new Event('input', { bubbles: true }));
+                        el.dispatchEvent(new Event('change', { bubbles: true }));
+                        return true;
+                    } catch(e) {
+                        el.value = val;
+                        return true;
+                    }
+                }
+
+                function tryMatch(el, keywords) {
+                    var combined = ((el.id || '') + ' ' + (el.name || '') + ' ' + (el.placeholder || '')).toLowerCase();
+                    for (var i = 0; i < keywords.length; i++) {
+                        if (combined.indexOf(keywords[i]) !== -1) return true;
+                    }
+                    return false;
+                }
+
+                var inputs = document.querySelectorAll('input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="checkbox"]):not([type="radio"])');
+                for (var i = 0; i < inputs.length; i++) {
+                    var inp = inputs[i];
+                    var type = (inp.type || 'text').toLowerCase();
+                    if (type === 'password') {
+                        setVal(inp, passVal);
+                    } else if (tryMatch(inp, ['fpsuid', 'fps_uid', 'fpsid', 'fpscode', 'shopno'])) {
+                        setVal(inp, fpsUidVal);
+                    } else if (tryMatch(inp, ['login', 'userid', 'username', 'user_id', 'txtuser'])) {
+                        if (!tryMatch(inp, ['ration'])) {
+                            setVal(inp, loginIdVal);
+                        }
+                    }
+                }
+            })();
+        """.trimIndent()
+    }
+}
+4.7 ProfileCredentialsDialog.kt
+package com.example.efpssmart
+
+import android.app.Dialog
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.widget.Button
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.fragment.app.DialogFragment
+import com.google.android.material.textfield.TextInputEditText
+
+class ProfileCredentialsDialog(
+    private val credentialsManager: ProfileCredentialsManager,
+    private val onSaved: () -> Unit
+) : DialogFragment() {
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val view = LayoutInflater.from(requireContext())
+            .inflate(R.layout.dialog_profile_credentials, null)
+
+        val etLoginId = view.findViewById<TextInputEditText>(R.id.etLoginId)
+        val etPassword = view.findViewById<TextInputEditText>(R.id.etPassword)
+        val etFpsUid = view.findViewById<TextInputEditText>(R.id.etFpsUid)
+        val btnClear = view.findViewById<Button>(R.id.btnProfileClear)
+        val btnCancel = view.findViewById<Button>(R.id.btnProfileCancel)
+        val btnSave = view.findViewById<Button>(R.id.btnProfileSave)
+
+        etLoginId.setText(credentialsManager.loginId)
+        etPassword.setText(credentialsManager.password)
+        etFpsUid.setText(credentialsManager.fpsUid)
+
+        val dialog = AlertDialog.Builder(requireContext())
+            .setView(view)
+            .create()
+
+        btnClear.setOnClickListener {
+            credentialsManager.clearAll()
+            etLoginId.setText("")
+            etPassword.setText("")
+            etFpsUid.setText("")
+            Toast.makeText(requireContext(), "Profile details cleared", Toast.LENGTH_SHORT).show()
+        }
+
+        btnCancel.setOnClickListener {
+            dismiss()
+        }
+
+        btnSave.setOnClickListener {
+            val loginId = etLoginId.text?.toString().orEmpty()
+            val password = etPassword.text?.toString().orEmpty()
+            val fpsUid = etFpsUid.text?.toString().orEmpty()
+            credentialsManager.saveAll(loginId, password, fpsUid)
+            Toast.makeText(requireContext(), "Profile saved locally!", Toast.LENGTH_SHORT).show()
+            onSaved()
+            dismiss()
+        }
+
+        return dialog
+    }
+}
+Step 5: XML Layouts & Menu (app/src/main/res/)
+5.1 res/layout/activity_efps_smart.xml
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.drawerlayout.widget.DrawerLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/drawerLayout"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
+    tools:context=".EfpsSmartActivity">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/background"
+        android:orientation="vertical">
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="?attr/actionBarSize"
+            android:background="@color/primary"
+            android:elevation="4dp"
+            app:navigationIcon="@drawable/ic_menu"
+            app:navigationIconTint="@color/white"
+            app:title="@string/toolbar_title"
+            app:titleTextColor="@color/white">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_gravity="end"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingEnd="8dp">
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/btnToolbarBill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:layout_marginEnd="6dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    app:cardBackgroundColor="@color/white"
+                    app:cardCornerRadius="15dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/white"
+                    app:strokeWidth="1dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:paddingHorizontal="10dp"
+                        android:text="@string/action_bill_guj"
+                        android:textColor="@color/primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </com.google.android.material.card.MaterialCardView>
+
+                <ImageView
+                    android:id="@+id/btnToolbarPhoneView"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="2dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:contentDescription="@string/action_phone_view"
+                    android:focusable="true"
+                    android:padding="6dp"
+                    android:src="@drawable/ic_phone_android"
+                    app:tint="@color/white" />
+
+                <ImageView
+                    android:id="@+id/btnToolbarDesktopView"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="2dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:contentDescription="@string/action_desktop_view"
+                    android:focusable="true"
+                    android:padding="6dp"
+                    android:src="@drawable/ic_desktop_windows"
+                    app:tint="@color/white" />
+
+                <ImageView
+                    android:id="@+id/btnToolbarRefresh"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:contentDescription="@string/action_refresh"
+                    android:focusable="true"
+                    android:padding="6dp"
+                    android:src="@drawable/ic_refresh"
+                    app:tint="@color/white" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/btnSmartExtension"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    app:cardBackgroundColor="#16A34A"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/white"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="10dp">
+
+                        <ImageView
+                            android:id="@+id/ivSmartIcon"
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:contentDescription="@string/smart_extension_btn"
+                            android:src="@drawable/ic_bolt"
+                            app:tint="@color/white" />
+
+                        <TextView
+                            android:id="@+id/tvSmartBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:text="@string/smart_extension_btn"
+                            android:textColor="@color/white"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
+        </com.google.android.material.appbar.MaterialToolbar>
+
+        <ProgressBar
+            android:id="@+id/progressBar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:max="100"
+            android:progressTint="@color/progress_bar"
+            android:visibility="gone" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+                android:id="@+id/swipeRefreshLayout"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <WebView
+                    android:id="@+id/webView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+            </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+            <LinearLayout
+                android:id="@+id/layoutError"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/background"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="24dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
+                    android:contentDescription="@string/error_no_internet_title"
+                    android:src="@drawable/ic_wifi_off"
+                    app:tint="@color/status_not_ready" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="@string/error_no_internet_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:text="@string/error_no_internet_desc"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/btnRetry"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:backgroundTint="@color/primary"
+                    android:text="@string/action_retry"
+                    android:textColor="@color/white" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+
+    <com.google.android.material.navigation.NavigationView
+        android:id="@+id/navigationView"
+        android:layout_width="wrap_content"
+        android:layout_height="match_parent"
+        android:layout_gravity="start"
+        android:background="@color/surface"
+        app:headerLayout="@layout/nav_header_main"
+        app:itemIconTint="@color/primary"
+        app:itemTextColor="@color/text_primary"
+        app:menu="@menu/drawer_menu" />
+
+</androidx.drawerlayout.widget.DrawerLayout>
+5.2 res/layout/bottom_sheet_smart_settings.xml
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/surface"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <View
+        android:layout_width="40dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="12dp"
+        android:background="#D1D5DB" />
+
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentStart="true"
+            android:layout_toStartOf="@id/btnCloseSheet"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="eFPS Smart Auto Clicker"
+                android:textColor="@color/primary"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Chrome Extension Mode (Fast &amp; Automated)"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/btnCloseSheet"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Close"
+            android:padding="6dp"
+            android:src="@drawable/ic_close" />
+    </RelativeLayout>
+
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardMasterSwitch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
+        app:cardBackgroundColor="#F0FDF4"
+        app:cardCornerRadius="12dp"
+        app:cardElevation="2dp"
+        app:strokeColor="#16A34A"
+        app:strokeWidth="1.5dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="14dp">
+
+            <ImageView
+                android:id="@+id/ivMasterStatusIcon"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:contentDescription="Master Switch"
+                android:src="@drawable/ic_bolt"
+                app:tint="#16A34A" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvMasterTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Auto Clicker ON"
+                    android:textColor="#16A34A"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvMasterSubtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Status: ACTIVE (Green)"
+                    android:textColor="#15803D"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/swMaster"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:checked="true"
+                app:useMaterialThemeColors="true" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="8dp"
+                app:cardElevation="1dp"
+                app:strokeColor="#E5E7EB"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="1. Current Month Auto-Select"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/swAutoMonth"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="8dp"
+                app:cardElevation="1dp"
+                app:strokeColor="#E5E7EB"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="2. Ration Card No. Save &amp; Auto-Fill"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/swAutoCardFill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="8dp"
+                app:cardElevation="1dp"
+                app:strokeColor="#E5E7EB"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="3. Member Select -&gt; Auto Next"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/swAutoMemberNext"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="8dp"
+                app:cardElevation="1dp"
+                app:strokeColor="#E5E7EB"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="4. Entitlement -&gt; Auto &quot;Next »&quot;"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/swAutoEntitlementNext"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="8dp"
+                app:cardElevation="1dp"
+                app:strokeColor="#E5E7EB"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="5. Summary -&gt; Auto &quot;Payment »&quot;"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/swAutoSummaryPayment"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="8dp"
+                app:cardElevation="1dp"
+                app:strokeColor="#E5E7EB"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="6. Auto &quot;કૅશ બીલ બનાવો&quot;"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/swAutoCashBill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="8dp"
+                app:cardElevation="1dp"
+                app:strokeColor="#E5E7EB"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="7. Consent Checkbox Auto-Tick"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/swAutoConsentTick"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="8dp"
+                app:cardElevation="1dp"
+                app:strokeColor="#E5E7EB"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="8. Auto &quot;Mantra Device&quot;"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/swAutoMantraDevice"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="8dp"
+                app:cardElevation="1dp"
+                app:strokeColor="#E5E7EB"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="9. RePrintBill -&gt; Auto 1st Row"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/swAutoFirstBillRow"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="8dp"
+                app:cardElevation="1dp"
+                app:strokeColor="#E5E7EB"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="10. Print Click -&gt; Auto &quot;ફરીથિ રેશન...&quot;"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/swAutoSearchAgainOnPrint"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="8dp"
+                app:cardElevation="1dp"
+                app:strokeColor="#E5E7EB"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="11. Auto Refresh Every 5 Min"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/swAutoRefresh5Min"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="8dp"
+                app:cardElevation="1dp"
+                app:strokeColor="#E5E7EB"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="12. Same Member Auto-Click on &quot;રાજ્ય સરકારની યોજનાઓ&quot;"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/swAutoSameMemberOnStateScheme"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                app:cardBackgroundColor="@color/surface"
+                app:cardCornerRadius="8dp"
+                app:cardElevation="1dp"
+                app:strokeColor="#E5E7EB"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="8dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="13. Anti Freeze (Touch &amp; Selection Guard)"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/swAntiFreeze"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:text="Switch badalte hi turant save ho jata hai. Finger Auth hamesha manual rehta hai."
+        android:textColor="@color/text_secondary"
+        android:textSize="11sp" />
+
+</LinearLayout>
+5.3 res/layout/dialog_profile_credentials.xml
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Profile (eFPS Login Details)"
+        android:textColor="@color/text_primary"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="આ માહિતી ફક્ત તમારા ફોનમાં જ સુરક્ષિત રહેશે (Local Storage)."
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp" />
+
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:hint="Login ID">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/etLoginId"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="text"
+            android:maxLines="1" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:hint="Password"
+        app:endIconMode="password_toggle">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/etPassword"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="textPassword"
+            android:maxLines="1" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:hint="FPSUID">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/etFpsUid"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="text"
+            android:maxLines="1" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:gravity="end"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btnProfileClear"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Clear"
+            android:textColor="@color/status_not_ready" />
+
+        <Button
+            android:id="@+id/btnProfileCancel"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/btn_cancel" />
+
+        <Button
+            android:id="@+id/btnProfileSave"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:backgroundTint="@color/primary"
+            android:text="Save &amp; Fill"
+            android:textColor="@color/white" />
+    </LinearLayout>
+
+</LinearLayout>
+5.4 res/layout/nav_header_main.xml
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="160dp"
+    android:background="@color/primary"
+    android:gravity="bottom"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <ImageView
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:contentDescription="@string/app_name"
+        android:src="@drawable/ic_fingerprint"
+        app:tint="@color/white" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="@string/nav_header_title"
+        android:textColor="@color/white"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvNavHeaderStatus"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="@string/rd_status_checking"
+        android:textColor="#E2E8F0"
+        android:textSize="13sp" />
+
+</LinearLayout>
+5.5 res/menu/drawer_menu.xml
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <group android:id="@+id/group_main">
+        <item
+            android:id="@+id/nav_home"
+            android:icon="@drawable/ic_home"
+            android:title="@string/nav_menu_home" />
+
+        <item
+            android:id="@+id/nav_profile"
+            android:icon="@drawable/ic_person"
+            android:title="@string/nav_menu_profile" />
+
+        <item
+            android:id="@+id/nav_refresh"
+            android:icon="@drawable/ic_refresh"
+            android:title="@string/nav_menu_refresh" />
+
+        <item
+            android:id="@+id/nav_smart_settings"
+            android:icon="@drawable/ic_bolt"
+            android:title="@string/nav_menu_smart_settings" />
+    </group>
+
+    <item android:title="@string/nav_menu_mantra_section">
+        <menu>
+            <item
+                android:id="@+id/nav_mantra_status"
+                android:icon="@drawable/ic_fingerprint"
+                android:title="@string/rd_status_checking" />
+
+            <item
+                android:id="@+id/nav_open_mantra"
+                android:icon="@drawable/ic_fingerprint"
+                android:title="@string/nav_menu_open_mantra" />
+        </menu>
+    </item>
+
+    <group android:id="@+id/group_system">
+        <item
+            android:id="@+id/nav_clear_cache"
+            android:icon="@drawable/ic_clear"
+            android:title="@string/nav_menu_clear_cache" />
+
+        <item
+            android:id="@+id/nav_exit"
+            android:icon="@drawable/ic_exit"
+            android:title="@string/nav_menu_exit" />
+    </group>
+
+</menu>
+Step 6: Values, Network Config & Drawables (app/src/main/res/)
+6.1 res/values/colors.xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#0D47A1</color>
+    <color name="primary_dark">#002171</color>
+    <color name="primary_light">#5472D3</color>
+    <color name="accent">#FF6F00</color>
+    <color name="accent_light">#FFA040</color>
+    <color name="background">#F5F7FB</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="card_background">#FFFFFF</color>
+    <color name="text_primary">#212121</color>
+    <color name="text_secondary">#666666</color>
+    <color name="text_on_primary">#FFFFFF</color>
+    <color name="status_ready">#2E7D32</color>
+    <color name="status_ready_bg">#E8F5E9</color>
+    <color name="status_not_ready">#C62828</color>
+    <color name="status_not_ready_bg">#FFEBEE</color>
+    <color name="status_checking">#EF6C00</color>
+    <color name="status_checking_bg">#FFF3E0</color>
+    <color name="divider">#E0E0E0</color>
+    <color name="progress_bar">#FF6F00</color>
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+</resources>
+6.2 res/values/strings.xml
+<resources>
+    <string name="app_name">eFPS Smart</string>
+    <string name="toolbar_title">eFPS Lite</string>
+    <string name="portal_url">https://efps.gujarat.gov.in/loginroutingmanager/Login</string>
+    <string name="bill_page_url">https://efps.gujarat.gov.in/webBillingApp8/BillDetails/eFPSBill</string>
+    <string name="action_bill_guj">બિલ</string>
+    <string name="loading_bill_page">બિલ પેજ લોડ થઈ રહ્યું છે...</string>
+
+    <string name="rd_status_checking">Mantra Checking...</string>
+    <string name="rd_status_ready">Mantra Ready</string>
+    <string name="rd_status_not_found">Mantra Not Found</string>
+    <string name="rd_status_usb_needed">Connect USB OTG</string>
+
+    <string name="action_refresh">Refresh</string>
+    <string name="action_page_refresh">પેજ રીફ્રેશ થઈ રહ્યું છે...</string>
+    <string name="action_phone_view">Phone View</string>
+    <string name="action_desktop_view">Desktop View</string>
+    <string name="mode_phone_view_active">Phone View Active</string>
+    <string name="mode_desktop_view_active">Desktop View Active</string>
+    <string name="action_retry">Retry Connection</string>
+    <string name="smart_extension_btn">Smart</string>
+
+    <string name="nav_menu_home">Home (eFPS Login)</string>
+    <string name="nav_menu_profile">Profile (Login Details)</string>
+    <string name="nav_menu_refresh">Refresh Page</string>
+    <string name="nav_menu_smart_settings">Smart Auto Click Settings</string>
+    <string name="nav_menu_mantra_section">Mantra RD Service</string>
+    <string name="nav_menu_open_mantra">Open Mantra App</string>
+    <string name="nav_menu_clear_cache">Clear Cache &amp; Reload</string>
+    <string name="nav_menu_exit">Exit</string>
+    <string name="nav_header_title">eFPS Smart Browser</string>
+
+    <string name="error_no_internet_title">No Internet Connection</string>
+    <string name="error_no_internet_desc">Unable to load eFPS Gujarat Portal. Please check your internet connection and try again.</string>
+
+    <string name="btn_cancel">Cancel</string>
+    <string name="cache_cleared">Cache cleared and page reloaded</string>
+</resources>
+6.3 res/values/themes.xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.EFPSSmart" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorPrimaryVariant">@color/primary_dark</item>
+        <item name="colorOnPrimary">@color/text_on_primary</item>
+        <item name="colorSecondary">@color/accent</item>
+        <item name="colorSecondaryVariant">@color/accent_light</item>
+        <item name="colorOnSecondary">@color/white</item>
+        <item name="android:statusBarColor">@color/primary_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+</resources>
+6.4 res/xml/network_security_config.xml
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">127.0.0.1</domain>
+        <domain includeSubdomains="true">localhost</domain>
+    </domain-config>
+
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
+6.5 res/drawable/ Icons
+(આ બધી XML આઇકોન ફાઇલો તમારા પ્રોજેક્ટના res/drawable/ માં કોપી કરો)
+ic_bolt.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M11,21h-1l1,-7H7.5c-0.58,0 -0.57,-0.32 -0.38,-0.66 0.19,-0.34 0.05,-0.08 0.07,-0.12C8.48,10.94 10.42,7.54 13,3h1l-1,7h3.5c0.49,0 0.56,0.33 0.47,0.51l-0.07,0.15C12.97,17.55 11,21 11,21z" />
+</vector>
+ic_menu.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3,18h18v-2L3,16v2zM3,13h18v-2L3,11v2zM3,6v2h18L21,6L3,6z" />
+</vector>
+ic_phone_android.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M16,1H8C6.34,1 5,2.34 5,4v16c0,1.66 1.34,3 3,3h8c1.66,0 3,-1.34 3,-3V4C19,2.34 17.66,1 16,1zM14,21h-4v-1h4V21zM17.25,18H6.75V4h10.5V18z" />
+</vector>
+ic_desktop_windows.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M21,2H3c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h7l-2,3v1h8v-1l-2,-3h7c1.1,0 2,-0.9 2,-2V4c0,-1.1 -0.9,-2 -2,-2zM21,14H3V4h18V14z" />
+</vector>
+ic_refresh.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:fillColor="#FF212121"
+      android:pathData="M17.65,6.35C16.2,4.9 14.21,4 12,4c-4.42,0 -7.99,3.58 -7.99,8s3.57,8 7.99,8c3.73,0 6.84,-2.55 7.73,-6h-2.08c-0.82,2.33 -3.04,4 -5.65,4 -3.31,0 -6,-2.69 -6,-6s2.69,-6 6,-6c1.66,0 3.14,0.69 4.22,1.78L13,11h7V4l-2.35,2.35z"/>
+</vector>
+ic_home.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF333333"
+        android:pathData="M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z" />
+</vector>
+ic_person.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,12c2.21,0 4,-1.79 4,-4s-1.79,-4 -4,-4 -4,1.79 -4,4 1.79,4 4,4zM12,14c-2.67,0 -8,1.34 -8,4v2h16v-2c0,-2.66 -5.33,-4 -8,-4z" />
+</vector>
+ic_fingerprint.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:fillColor="#FF2E7D32"
+      android:pathData="M17.81,4.47c-0.08,0 -0.16,-0.02 -0.23,-0.06C15.66,3.42 13.86,2.91 12,2.91s-3.66,0.51 -5.58,1.5c-0.19,0.1 -0.43,0.03 -0.53,-0.16 -0.1,-0.19 -0.03,-0.43 0.16,-0.53C8.12,2.65 10.01,2.11 12,2.11s3.88,0.54 5.95,1.61c0.19,0.1 0.26,0.34 0.16,0.53C18.04,4.38 17.93,4.47 17.81,4.47zM3.48,8.51c-0.07,0 -0.14,-0.02 -0.2,-0.06C3.09,8.32 3.03,8.08 3.16,7.89c1.94,-2.87 4.96,-4.67 8.84,-4.67s6.9,1.8 8.84,4.67c0.13,0.19 0.07,0.43 -0.12,0.56 -0.19,0.13 -0.43,0.07 -0.56,-0.12C18.36,5.65 15.54,3.99 12,3.99S5.64,5.65 3.84,8.33C3.76,8.44 3.62,8.51 3.48,8.51zM12,12.5c-1.1,0 -2,-0.9 -2,-2s0.9,-2 2,-2 2,0.9 2,2 -0.9,2 -2,2zM12,9.3c-0.66,0 -1.2,0.54 -1.2,1.2s0.54,1.2 1.2,1.2 1.2,-0.54 1.2,-1.2 -0.54,-1.2 -1.2,-1.2zM8.31,21.89c-0.1,0 -0.2,-0.04 -0.28,-0.12 -0.16,-0.16 -0.16,-0.41 0,-0.57 2.19,-2.19 2.19,-5.76 0,-7.95 -0.16,-0.16 -0.16,-0.41 0,-0.57 0.16,-0.16 0.41,-0.16 0.57,0 2.5,2.5 2.5,6.58 0,9.09C8.51,21.85 8.41,21.89 8.31,21.89zM15.69,21.89c-0.1,0 -0.2,-0.04 -0.28,-0.12 -2.5,-2.5 -2.5,-6.58 0,-9.09 0.16,-0.16 0.41,-0.16 0.57,0 0.16,0.16 0.16,0.41 0,0.57 -2.19,2.19 -2.19,5.76 0,7.95 0.16,0.16 0.16,0.41 0,0.57C15.89,21.85 15.79,21.89 15.69,21.89z"/>
+</vector>
+ic_clear.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF333333"
+        android:pathData="M16,9v10H8V9h8m-1.5,-6h-5l-1,1H5v2h14V4h-3.5l-1,-1zM18,7H6v12c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7z" />
+</vector>
+ic_close.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF333333"
+        android:pathData="M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z" />
+</vector>
+ic_exit.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF333333"
+        android:pathData="M10.09,15.59L11.5,17l5,-5 -5,-5 -1.41,1.41L12.67,11H3v2h9.67l-2.58,2.59zM19,3H5c-1.11,0 -2,0.9 -2,2v4h2V5h14v14H5v-4H3v4c0,1.1 0.89,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2z" />
+</vector>
+ic_wifi_off.xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:fillColor="#FFC62828"
+      android:pathData="M23.64,7c-0.45,-0.34 -4.93,-4 -11.64,-4 -1.5,0 -2.89,0.19 -4.15,0.48L18.18,13.8 23.64,7zM3.27,1.44L2,2.72l2.05,2.06C1.91,5.82 0.5,6.84 0.36,7l11.63,14.49 0.01,0.01 0.01,-0.01 3.9,-4.86 3.32,3.32 1.27,-1.27L3.27,1.44z"/>
+</vector>

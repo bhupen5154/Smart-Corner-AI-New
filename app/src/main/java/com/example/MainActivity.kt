@@ -6,7 +6,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.efps.EfpsSmartActivity
 import com.example.ui.AppNavigation
 import com.example.ui.viewmodel.BackgroundRemoverViewModel
 import com.example.ui.viewmodel.EnhancerViewModel
@@ -35,24 +34,6 @@ class MainActivity : ComponentActivity() {
             val bgViewModel: BackgroundRemoverViewModel = viewModel()
             AppNavigation(viewModel = viewModel, bgViewModel = bgViewModel)
         }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (EfpsSmartActivity.isEfpsSessionOpen) {
-            startActivity(
-                Intent(this, EfpsSmartActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                }
-            )
-        }
-    }
-
-    override fun onDestroy() {
-        if (isFinishing) {
-            com.example.efps.SmartSettingsManager.resetSession()
-        }
-        super.onDestroy()
     }
 }
 

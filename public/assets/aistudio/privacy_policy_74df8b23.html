@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Privacy Policy - Smart Corner AI</title>
+    <style>
+        :root {
+            --primary-color: #6366f1;
+            --accent-color: #06b6d4;
+            --text-color: #1e293b;
+            --bg-color: #f8fafc;
+            --card-bg: #ffffff;
+            --border-color: #e2e8f0;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --primary-color: #818cf8;
+                --accent-color: #22d3ee;
+                --text-color: #f1f5f9;
+                --bg-color: #0f172a;
+                --card-bg: #1e293b;
+                --border-color: #334155;
+            }
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            line-height: 1.7;
+            color: var(--text-color);
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 850px;
+            margin: 40px auto;
+            background: var(--card-bg);
+            padding: 40px;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+            border: 1px solid var(--border-color);
+        }
+        h1 {
+            color: var(--primary-color);
+            font-size: 2.2rem;
+            margin-bottom: 5px;
+        }
+        .meta-info {
+            background: rgba(99, 102, 241, 0.08);
+            padding: 16px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+            font-size: 0.95rem;
+            border-left: 4px solid var(--primary-color);
+        }
+        h2 {
+            color: var(--accent-color);
+            font-size: 1.4rem;
+            margin-top: 30px;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 8px;
+        }
+        ul {
+            padding-left: 20px;
+        }
+        li {
+            margin-bottom: 8px;
+        }
+        .contact-card {
+            background: rgba(6, 182, 212, 0.08);
+            padding: 20px;
+            border-radius: 12px;
+            margin-top: 25px;
+            border: 1px solid var(--accent-color);
+        }
+        footer {
+            text-align: center;
+            margin-top: 40px;
+            font-size: 0.85rem;
+            opacity: 0.7;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Privacy Policy for Smart Corner AI</h1>
+        <div class="meta-info">
+            <strong>App Name:</strong> Smart Corner AI<br>
+            <strong>Package Identifier:</strong> <code>com.bgs.smartcorner</code><br>
+            <strong>Developer:</strong> Bhupen Gamit<br>
+            <strong>Contact Email:</strong> <a href="mailto:shipu8347@gmail.com" style="color: var(--primary-color);">shipu8347@gmail.com</a><br>
+            <strong>Effective Date:</strong> August 11, 2026
+        </div>
+
+        <h2>1. Introduction & Overview</h2>
+        <p>Welcome to <strong>Smart Corner AI</strong> ("we," "our," or "us"), developed by <strong>Bhupen Gamit</strong>. Smart Corner AI is an all-in-one productivity and artificial intelligence toolkit providing users with 10 powerful utilities, including AI Photo Enhancer, AI Background Remover, Passport Size Photo Maker, Photo Unblur & Restore, Low-Light Night Photo Enhancer, Image Compressor & Resizer, Image to PDF Converter, Smart Multi-Calculator, and Gemini AI Assistant.</p>
+        <p>We prioritize your privacy above all else. This Privacy Policy explains clearly how we handle, process, and protect your information, photographs, and media when you use our mobile application. This policy strictly complies with <strong>Google Play Developer Policies</strong>, Google Play Console Data Safety requirements, GDPR, CCPA, and India DPDP Act standards.</p>
+
+        <h2>2. Information We Collect & Device Permissions</h2>
+        <p>Smart Corner AI operates with a <strong>privacy-first, data-minimization architecture</strong>. We do NOT require user account registration, passwords, or personal identity profiles.</p>
+        <h3>Device Permissions Requested:</h3>
+        <ul>
+            <li><strong>Camera (<code>android.permission.CAMERA</code>):</strong> Required only when you explicitly choose to capture a new photo within the app (e.g., for Passport Photo Maker or AI Photo Enhancer).</li>
+            <li><strong>Photos & Media Access (<code>READ_MEDIA_IMAGES</code> / <code>READ_EXTERNAL_STORAGE</code>):</strong> Required only when you choose to select an existing image from your device gallery.</li>
+            <li><strong>Storage Write Access (<code>WRITE_EXTERNAL_STORAGE</code>):</strong> Required on supported Android versions to save output images and converted PDF files into your device storage (<code>Pictures/Smart Corner</code>).</li>
+            <li><strong>Internet Access (<code>android.permission.INTERNET</code>):</strong> Required to connect securely via HTTPS to cloud AI processing providers (Replicate AI and Google Gemini API).</li>
+        </ul>
+
+        <h2>3. AI Data Handling & Third-Party Cloud Services</h2>
+        <p>Smart Corner AI incorporates cutting-edge AI technologies to provide image enhancement and smart assistance across its 10 feature tools:</p>
+
+        <h3>A. Replicate AI API (Photo Enhancement & Restoration)</h3>
+        <ul>
+            <li><strong>Usage:</strong> For features like <em>AI Photo Enhancer</em>, <em>Photo Unblur & Restore</em>, <em>AI Background Remover</em>, and <em>Low-Light Enhancer</em>, selected photos are processed using AI models hosted on Replicate AI infrastructure (e.g., CodeFormer model <code>sczhou/codeformer</code>).</li>
+            <li><strong>Data Transmission & Security:</strong> Selected photos are transmitted securely over TLS 256-bit encrypted HTTPS pipelines directly to Replicate API endpoints.</li>
+            <li><strong>Transient Processing:</strong> Photos are processed temporarily in volatile memory (RAM) solely to generate the enhanced output image.</li>
+            <li><strong>Zero Permanent Storage or Training:</strong> <strong>Your uploaded photos are NEVER stored permanently on Replicate servers and are NEVER used to train public or private AI models.</strong> Processed files are purged immediately after generation.</li>
+        </ul>
+
+        <h3>B. Google Gemini AI API (Smart AI Assistant)</h3>
+        <ul>
+            <li><strong>Usage:</strong> For AI text generation, image query analysis, and smart utilities powered by Gemini AI.</li>
+            <li><strong>Data Handling:</strong> Queries are transmitted securely over encrypted Google APIs in compliance with Google Cloud Privacy Standards.</li>
+        </ul>
+
+        <h3>C. Local On-Device Utilities</h3>
+        <ul>
+            <li><strong>Usage:</strong> Tools like <em>Image Compressor & Resizer</em>, <em>Image to PDF Converter</em>, and <em>Smart Multi-Calculator</em> operate <strong>100% locally on your device</strong>. No data or files leave your phone for these local tools.</li>
+        </ul>
+
+        <h2>4. Photo & Media Data Privacy Protection</h2>
+        <ul>
+            <li><strong>User Ownership:</strong> You retain 100% ownership and copyright of all photos, documents, and content processed using Smart Corner AI.</li>
+            <li><strong>Local Storage:</strong> All enhanced photos, passport photos, compressed images, and created PDFs are saved locally on your device inside <code>Pictures/Smart Corner</code>.</li>
+            <li><strong>No Facial Recognition / Biometrics:</strong> The AI models analyze pixel patterns to reduce noise and sharpen photos. They do <strong>NOT</strong> extract facial recognition templates or biometric identities.</li>
+        </ul>
+
+        <h2>5. Third-Party Services & Links</h2>
+        <ul>
+            <li><strong>Replicate AI:</strong> <a href="https://replicate.com/privacy" target="_blank" rel="noopener">Privacy Policy</a></li>
+            <li><strong>Google Gemini API & Firebase:</strong> <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy Policy</a></li>
+        </ul>
+
+        <h2>6. Data Retention & User Data Deletion</h2>
+        <p>Cloud AI processing servers purge uploaded images immediately after rendering. No photos are retained in the cloud. On-device files remain under your complete control in your phone gallery and can be deleted at any time. Uninstalling the app removes all temporary cached data.</p>
+
+        <h2>7. Security Standards</h2>
+        <p>All network traffic is enforced via HTTPS using 256-bit Transport Layer Security (TLS) encryption. Your API keys and connections are obfuscated and protected against unauthorized access.</p>
+
+        <h2>8. Children's Privacy (COPPA Compliance)</h2>
+        <p>Smart Corner AI is a general audience utility application and does not knowingly collect personal data from children under the age of 13. Parents can contact us at <strong>shipu8347@gmail.com</strong> for any inquiries.</p>
+
+        <h2>9. Contact Us & Developer Information</h2>
+        <div class="contact-card">
+            <strong>Developer Name:</strong> Bhupen Gamit<br>
+            <strong>Official Email:</strong> shipu8347@gmail.com<br>
+            <strong>App Name:</strong> Smart Corner AI<br>
+            <strong>Package ID:</strong> com.bgs.smartcorner<br>
+            <strong>Location:</strong> Gujarat, India
+        </div>
+
+        <footer>
+            &copy; 2026 Smart Corner AI by Bhupen Gamit. All Rights Reserved. Formatted for Google Play Console Compliance.
+        </footer>
+    </div>
+</body>
+</html>

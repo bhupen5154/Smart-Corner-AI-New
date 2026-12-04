@@ -4,10 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONObject
 
-/**
- * Manages eFPS Gujarat Smart Auto Clicker settings and script generation.
- * Features a Master Switch (ON/OFF) and individual switches matching the Chrome Extension (e-FPS ASSIST v1.2.1).
- */
 class SmartSettingsManager(context: Context) {
 
     private val prefs: SharedPreferences =
@@ -28,57 +24,13 @@ class SmartSettingsManager(context: Context) {
         const val KEY_AUTO_REFRESH_5MIN = "autoRefresh5Min"
         const val KEY_AUTO_SAME_MEMBER_ON_STATE_SCHEME = "autoSameMemberOnStateScheme"
         const val KEY_ANTI_FREEZE = "antiFreeze"
-
-        @Volatile
-        var sessionMasterEnabled: Boolean = false
-
-        @Volatile
-        var isSessionRewardUnlocked: Boolean = false
-
-        @Volatile
-        var userManuallyPausedInSession: Boolean = false
-
-        @Volatile
-        var unlockedViaSubscription: Boolean = false
-
-        fun resetSession() {
-            sessionMasterEnabled = false
-            isSessionRewardUnlocked = false
-            userManuallyPausedInSession = false
-            unlockedViaSubscription = false
-        }
     }
 
     var isMasterEnabled: Boolean
-        get() = sessionMasterEnabled
+        get() = prefs.getBoolean(KEY_MASTER_ENABLED, true)
         set(value) {
-            sessionMasterEnabled = value
+            prefs.edit().putBoolean(KEY_MASTER_ENABLED, value).apply()
         }
-
-    fun isEffectivelyUnlocked(context: Context): Boolean {
-        return isSessionRewardUnlocked || EfpsSubscriptionManager.isEfpsPremiumActive(context)
-    }
-
-    fun syncWithSubscription(context: Context) {
-        if (EfpsSubscriptionManager.isEfpsPremiumActive(context)) {
-            unlockedViaSubscription = true
-            isSessionRewardUnlocked = true
-            if (!userManuallyPausedInSession) {
-                sessionMasterEnabled = true
-            }
-        } else if (unlockedViaSubscription) {
-            unlockedViaSubscription = false
-            isSessionRewardUnlocked = false
-            sessionMasterEnabled = false
-            userManuallyPausedInSession = false
-        }
-    }
-
-    fun unlockSessionAndEnable() {
-        isSessionRewardUnlocked = true
-        userManuallyPausedInSession = false
-        sessionMasterEnabled = true
-    }
 
     fun getBoolean(key: String, defaultVal: Boolean = true): Boolean {
         return prefs.getBoolean(key, defaultVal)
@@ -109,10 +61,6 @@ class SmartSettingsManager(context: Context) {
 
     fun getSettingsJsonString(): String = getSettingsJsonObject().toString()
 
-    /**
-     * Generates the client-side JavaScript that executes the auto-click actions
-     * based on the exact, high-performance logic of e-FPS ASSIST v1.2.1, respecting Master and Individual switches.
-     */
     fun getInjectedScript(): String {
         val settingsJson = getSettingsJsonString()
         return """
@@ -774,6 +722,7 @@ class SmartSettingsManager(context: Context) {
                                 clearInterval(keepAlivePingInterval);
                                 keepAlivePingInterval = null;
                             }
+                            applyInteractionDeterrents();
                             return;
                         }
 
@@ -817,7 +766,6 @@ class SmartSettingsManager(context: Context) {
                         runAll();
                     };
 
-                    // Dynamic MutationObserver to catch partial page updates/AJAX transitions instantly
                     if (!window._efps_mutation_observer && window.MutationObserver) {
                         let debounceTimer = null;
                         window._efps_mutation_observer = new MutationObserver(() => {

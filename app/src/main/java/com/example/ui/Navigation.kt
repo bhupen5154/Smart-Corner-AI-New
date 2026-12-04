@@ -11,6 +11,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import android.content.Intent
+import com.example.efps.EfpsSmartActivity
 import com.example.ui.screens.BackgroundRemoverScreen
 import com.example.ui.screens.EfpsLauncherScreen
 import com.example.ui.screens.HomeScreen
@@ -92,8 +94,12 @@ fun AppNavigation(
             startDestination = NavRoutes.MAIN_HOME
         ) {
             composable(NavRoutes.MAIN_HOME) {
+                val context = LocalContext.current
                 MainStudioHomeScreen(
-                    onNavigateToEfpsLite = { navController.navigate(NavRoutes.EFPS_LAUNCHER) },
+                    onNavigateToEfpsLite = {
+                        val intent = Intent(context, EfpsSmartActivity::class.java)
+                        context.startActivity(intent)
+                    },
                     onNavigateToPhotoEnhancer = {
                         viewModel.reset()
                         navController.navigate(NavRoutes.PHOTO_ENHANCER_HOME)

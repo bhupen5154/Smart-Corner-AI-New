@@ -1,0 +1,8 @@
+{
+  "name": "Smart Corner AI",
+  "description": "Smart Corner AI - All-In-One AI Photo Enhancer, Background Remover, Passport Photo, Image to PDF, MB Compressor & Smart Calculator",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

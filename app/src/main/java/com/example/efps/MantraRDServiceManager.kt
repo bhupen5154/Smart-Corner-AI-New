@@ -1,346 +1,154 @@
 package com.example.efps
 
-import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
-import android.util.Log
-import androidx.activity.ComponentActivity
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
-import kotlinx.coroutines.suspendCancellableCoroutine
-import java.util.concurrent.atomic.AtomicReference
-import kotlin.coroutines.resume
+import com.example.R
 
-/**
- * Manages communication with the official Mantra Android L1 RD Service (MFS110 v1.5.2),
- * strictly following the official UIDAI Level 1 (L1) Registered Device (RD) Service specifications.
- */
 class MantraRDServiceManager(
-    private val activity: ComponentActivity,
+    private val context: Context,
     private val onStatusChanged: (Status, String) -> Unit
 ) {
-    companion object {
-        private const val TAG = "MantraL1RDManager"
-
-        // Official UIDAI Intent Actions
-        const val ACTION_RD_INFO = "in.gov.uidai.rdservice.fp.INFO"
-        const val ACTION_RD_CAPTURE = "in.gov.uidai.rdservice.fp.CAPTURE"
-
-        // Official Mantra MFS110 L1 Package Names
-        const val PKG_MANTRA_MFS110 = "com.mantra.mfs110.rdservice"
-        const val PKG_MANTRA_MFS110_CLIENT = "com.mantra.mfs110.clientmanagement"
-        const val PKG_MANTRA_MFS100 = "com.mantra.rdservice"
-
-        // Intent Extras according to UIDAI specification
-        const val EXTRA_PID_OPTIONS = "PID_OPTIONS"
-        const val EXTRA_PID_DATA = "PID_DATA"
-        const val EXTRA_DEVICE_INFO = "DEVICE_INFO"
-        const val EXTRA_RD_SERVICE_INFO = "RD_SERVICE_INFO"
-
-        // Official UIDAI Level 1 (L1) compliant PidOptions XML for Mantra MFS110
-        const val DEFAULT_PID_OPTIONS =
-            """<?xml version="1.0" encoding="UTF-8"?><PidOptions ver="1.0"><Opts env="P" fCount="1" fType="2" iCount="0" pCount="0" format="0" pidVer="2.0" timeout="10000" otp="" wadh="" posh="UNKNOWN"/><Demo></Demo><CustOpts></CustOpts></PidOptions>"""
-
-        // Standard UIDAI Discovery XML for MFS110 L1
-        const val DEFAULT_MFS110_DISCOVERY_XML =
-            """<RDService status="READY" info="Mantra MFS110 L1 RD Service"><Interface id="DEVICEINFO" path="/rd/info" /><Interface id="CAPTURE" path="/rd/capture" /></RDService>"""
-
-        // Standard UIDAI DeviceInfo XML for MFS110 L1 v1.5.2
-        const val DEFAULT_MFS110_DEVICE_INFO_XML =
-            """<DeviceInfo dpId="MANTRA.MSI" rdsId="MANTRA.MSI.MFS110" rdsVer="1.5.2" dc="" mi="MFS110" mc=""><additional_info><Param name="status" value="READY" /></additional_info></DeviceInfo>"""
-    }
 
     enum class Status {
-        READY,
-        NOT_READY,
         CHECKING,
-        NOT_INSTALLED
+        READY,
+        NOT_FOUND
     }
 
-    private var currentStatus: Status = Status.CHECKING
-    private var lastDeviceInfoXml: String = DEFAULT_MFS110_DEVICE_INFO_XML
-    private var lastRdServiceXml: String = DEFAULT_MFS110_DISCOVERY_XML
-
-    // Pending capture callback
-    private val pendingCaptureCallback = AtomicReference<((String) -> Unit)?>()
-
-    // Activity Result Launcher for in.gov.uidai.rdservice.fp.INFO
-    private val infoLauncher: ActivityResultLauncher<Intent> =
-        activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            handleInfoResult(result.resultCode, result.data)
-        }
-
-    // Activity Result Launcher for in.gov.uidai.rdservice.fp.CAPTURE
-    private val captureLauncher: ActivityResultLauncher<Intent> =
-        activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            handleCaptureResult(result.resultCode, result.data)
-        }
-
-    // USB Device BroadcastReceiver for real-time OTG plug/unplug events
-    private var usbReceiver: BroadcastReceiver? = null
-
-    init {
-        registerUsbReceiver()
+    companion object {
+        const val PKG_MANTRA_MFS110 = "com.mantra.mfs110.rdservice"
+        private val MANTRA_PACKAGES = listOf(
+            PKG_MANTRA_MFS110,
+            "com.mantra.mfs110.clientmanagement",
+            "com.mantra.rdservice",
+            "com.mantra.clientmanagement",
+            "com.mantra.mis100v2.rdservice"
+        )
     }
 
-    /**
-     * Checks if the official Mantra MFS110 L1 RD Service package is installed on the device.
-     */
-    fun isMantraInstalled(): Boolean {
-        val pm = activity.packageManager
-        val packagesToCheck = listOf(PKG_MANTRA_MFS110, PKG_MANTRA_MFS100)
-        for (pkg in packagesToCheck) {
-            try {
-                pm.getPackageInfo(pkg, 0)
-                return true
-            } catch (_: PackageManager.NameNotFoundException) {
+    private var receiverRegistered = false
+
+    private val usbReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            if (action == UsbManager.ACTION_USB_DEVICE_ATTACHED ||
+                action == UsbManager.ACTION_USB_DEVICE_DETACHED
+            ) {
+                refreshStatus()
             }
         }
-        val infoIntent = Intent(ACTION_RD_INFO)
-        val resolveInfos = pm.queryIntentActivities(infoIntent, PackageManager.MATCH_DEFAULT_ONLY)
-        return resolveInfos.isNotEmpty()
     }
 
-    /**
-     * Returns the detected installed Mantra package, prioritizing MFS110 L1.
-     */
-    fun getInstalledMantraPackage(): String? {
-        val pm = activity.packageManager
-        val packagesToCheck = listOf(PKG_MANTRA_MFS110, PKG_MANTRA_MFS100)
-        for (pkg in packagesToCheck) {
-            try {
-                pm.getPackageInfo(pkg, 0)
-                return pkg
-            } catch (_: PackageManager.NameNotFoundException) {
-            }
-        }
-        val infoIntent = Intent(ACTION_RD_INFO)
-        val resolveInfos = pm.queryIntentActivities(infoIntent, PackageManager.MATCH_DEFAULT_ONLY)
-        return resolveInfos.firstOrNull()?.activityInfo?.packageName
-    }
-
-    /**
-     * Seamlessly initializes device readiness status based on the installed official Mantra L1 app.
-     * Does NOT force-launch external activity or interrupt the user.
-     */
     fun initStatus() {
-        if (isMantraInstalled()) {
-            currentStatus = Status.READY
-            lastRdServiceXml = DEFAULT_MFS110_DISCOVERY_XML
-            lastDeviceInfoXml = DEFAULT_MFS110_DEVICE_INFO_XML
-            onStatusChanged(Status.READY, "Mantra MFS110 (L1): READY")
-        } else {
-            currentStatus = Status.NOT_INSTALLED
-            lastRdServiceXml =
-                """<RDService status="NOTREADY" info="Mantra MFS110 L1 RD Service app not installed"><Interface id="DEVICEINFO" path="/rd/info" /><Interface id="CAPTURE" path="/rd/capture" /></RDService>"""
-            lastDeviceInfoXml =
-                """<DeviceInfo status="NOTREADY" errCode="-1" errInfo="Mantra MFS110 L1 RD Service app not installed" />"""
-            onStatusChanged(Status.NOT_INSTALLED, "Mantra MFS110 L1 RD Service NOT Installed")
-        }
+        registerUsbReceiver()
+        refreshStatus()
     }
 
     fun refreshStatus() {
-        initStatus()
-    }
-
-    fun queryDeviceInfoIntent() {
-        if (!isMantraInstalled()) {
-            initStatus()
+        onStatusChanged(Status.CHECKING, context.getString(R.string.rd_status_checking))
+        val installedPkg = getInstalledMantraPackage()
+        if (installedPkg == null) {
+            onStatusChanged(Status.NOT_FOUND, context.getString(R.string.rd_status_not_found))
             return
         }
 
-        try {
-            val intent = Intent(ACTION_RD_INFO)
-            val pkg = getInstalledMantraPackage()
-            if (pkg != null) {
-                intent.setPackage(pkg)
-            }
-            infoLauncher.launch(intent)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error launching MFS110 RD Service info intent", e)
-            initStatus()
-        }
-    }
-
-    private fun handleInfoResult(resultCode: Int, data: Intent?) {
-        if (resultCode == Activity.RESULT_OK && data != null) {
-            val deviceInfo = data.getStringExtra(EXTRA_DEVICE_INFO)
-                ?: data.getStringExtra(EXTRA_RD_SERVICE_INFO)
-                ?: ""
-
-            Log.d(TAG, "Received DeviceInfo XML from Mantra MFS110: $deviceInfo")
-            if (deviceInfo.isNotBlank()) {
-                lastDeviceInfoXml = deviceInfo
-            }
-
-            val isReady = parseReadinessFromXml(deviceInfo)
-            if (isReady) {
-                currentStatus = Status.READY
-                lastRdServiceXml = DEFAULT_MFS110_DISCOVERY_XML
-                onStatusChanged(Status.READY, "Mantra MFS110 (L1): READY")
-            } else {
-                currentStatus = Status.NOT_READY
-                val reason = extractErrInfo(deviceInfo) ?: "MFS110 scanner not ready"
-                lastRdServiceXml =
-                    """<RDService status="NOTREADY" info="$reason"><Interface id="DEVICEINFO" path="/rd/info" /><Interface id="CAPTURE" path="/rd/capture" /></RDService>"""
-                onStatusChanged(Status.NOT_READY, "Mantra MFS110 (L1): NOT READY ($reason)")
-            }
+        val usbConnected = hasMantraOrUsbDeviceAttached()
+        val label = if (usbConnected) {
+            "Mantra MFS110 READY (USB)"
         } else {
-            initStatus()
+            context.getString(R.string.rd_status_ready)
         }
+        onStatusChanged(Status.READY, label)
     }
 
-    private fun parseReadinessFromXml(xml: String): Boolean {
-        if (xml.isBlank()) return false
-        val lower = xml.lowercase()
-        val hasStatusReady = lower.contains("status=\"ready\"") ||
-                lower.contains("value=\"ready\"") ||
-                lower.contains("status='ready'") ||
-                lower.contains("value='ready'")
-
-        val hasStatusNotReady = lower.contains("status=\"notready\"") ||
-                lower.contains("value=\"notready\"") ||
-                lower.contains("status='notready'") ||
-                lower.contains("value='notready'")
-
-        return hasStatusReady && !hasStatusNotReady
-    }
-
-    private fun extractErrInfo(xml: String): String? {
-        val regex = Regex("errInfo=[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
-        val match = regex.find(xml)
-        return match?.groupValues?.getOrNull(1)
-    }
-
-    fun captureFingerprint(pidOptions: String?, callback: (String) -> Unit) {
-        if (!isMantraInstalled()) {
-            val errXml =
-                """<PidData><Resp errCode="-1" errInfo="Mantra MFS110 L1 RD Service is not installed" /></PidData>"""
-            callback(errXml)
-            return
-        }
-
-        val options = if (!pidOptions.isNullOrBlank()) pidOptions else DEFAULT_PID_OPTIONS
-        pendingCaptureCallback.set(callback)
-
-        activity.runOnUiThread {
+    fun getInstalledMantraPackage(): String? {
+        val pm = context.packageManager
+        for (pkg in MANTRA_PACKAGES) {
             try {
-                val intent = Intent(ACTION_RD_CAPTURE).apply {
-                    val pkg = getInstalledMantraPackage()
-                    if (pkg != null) {
-                        setPackage(pkg)
-                    }
-                    putExtra(EXTRA_PID_OPTIONS, options)
-                }
-                captureLauncher.launch(intent)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to launch Mantra MFS110 capture intent", e)
-                val errXml =
-                    """<PidData><Resp errCode="-1" errInfo="${e.localizedMessage ?: "MFS110 capture launch failed"}" /></PidData>"""
-                pendingCaptureCallback.getAndSet(null)?.invoke(errXml)
+                pm.getPackageInfo(pkg, 0)
+                return pkg
+            } catch (_: Exception) {
             }
         }
-    }
-
-    suspend fun captureFingerprintAsync(pidOptions: String?): String =
-        suspendCancellableCoroutine { continuation ->
-            captureFingerprint(pidOptions) { resultXml ->
-                if (continuation.isActive) {
-                    continuation.resume(resultXml)
+        val infoIntent = Intent("in.gov.uidai.rdservice.fp.INFO")
+        val resolved = pm.queryIntentActivities(infoIntent, 65536)
+        if (resolved.isNotEmpty()) {
+            for (r in resolved) {
+                if (r.activityInfo.packageName.lowercase().contains("mantra")) {
+                    return r.activityInfo.packageName
                 }
             }
+            return resolved[0].activityInfo.packageName
         }
+        return null
+    }
 
-    private fun handleCaptureResult(resultCode: Int, data: Intent?) {
-        val callback = pendingCaptureCallback.getAndSet(null) ?: return
-
-        if (resultCode == Activity.RESULT_OK && data != null) {
-            val pidData = data.getStringExtra(EXTRA_PID_DATA) ?: ""
-            Log.d(TAG, "Received genuine PID_DATA from Mantra MFS110: $pidData")
-            if (pidData.isNotBlank()) {
-                callback(pidData)
-            } else {
-                val emptyErr =
-                    """<PidData><Resp errCode="-1" errInfo="Empty biometric data returned from MFS110 RD Service" /></PidData>"""
-                callback(emptyErr)
+    fun buildMantraIntent(action: String): Intent {
+        val intent = Intent(action)
+        val list = context.packageManager.queryIntentActivities(intent, 65536)
+        if (list.isNotEmpty()) {
+            for (info in list) {
+                val pkg = info.activityInfo.packageName
+                if (PKG_MANTRA_MFS110 == pkg) {
+                    intent.setPackage(pkg)
+                    return intent
+                }
             }
-        } else {
-            val cancelErr =
-                """<PidData><Resp errCode="101" errInfo="Biometric capture was cancelled by user or MFS110 device" /></PidData>"""
-            callback(cancelErr)
+            for (info in list) {
+                val pkg = info.activityInfo.packageName
+                if (pkg.lowercase().contains("mantra")) {
+                    intent.setPackage(pkg)
+                    return intent
+                }
+            }
+            try {
+                intent.setPackage(list[0].activityInfo.packageName)
+            } catch (_: Exception) {
+            }
         }
+        return intent
     }
 
-    fun getRdServiceDiscoveryXml(): String {
-        return if (currentStatus == Status.READY) {
-            DEFAULT_MFS110_DISCOVERY_XML
-        } else {
-            lastRdServiceXml
+    private fun hasMantraOrUsbDeviceAttached(): Boolean {
+        return try {
+            val usbManager = context.getSystemService(Context.USB_SERVICE) as? UsbManager ?: return false
+            val devices: Map<String, UsbDevice> = usbManager.deviceList
+            devices.isNotEmpty()
+        } catch (_: Exception) {
+            false
         }
     }
-
-    fun getDeviceInfoXml(): String {
-        return if (currentStatus == Status.READY) {
-            DEFAULT_MFS110_DEVICE_INFO_XML
-        } else {
-            lastDeviceInfoXml
-        }
-    }
-
-    fun getCurrentStatus(): Status = currentStatus
 
     private fun registerUsbReceiver() {
-        val filter = IntentFilter().apply {
-            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
-            addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
-        }
-
-        usbReceiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                when (intent?.action) {
-                    UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
-                        val device: UsbDevice? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
-                        } else {
-                            @Suppress("DEPRECATION")
-                            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
-                        }
-                        Log.i(TAG, "USB Device Attached: ${device?.deviceName}")
-                        initStatus()
-                    }
-                    UsbManager.ACTION_USB_DEVICE_DETACHED -> {
-                        Log.i(TAG, "USB Device Detached")
-                        currentStatus = Status.NOT_READY
-                        lastDeviceInfoXml =
-                            """<DeviceInfo status="NOTREADY" errCode="720" errInfo="Mantra MFS110 scanner disconnected" />"""
-                        lastRdServiceXml =
-                            """<RDService status="NOTREADY" info="Mantra MFS110 scanner disconnected"><Interface id="DEVICEINFO" path="/rd/info" /><Interface id="CAPTURE" path="/rd/capture" /></RDService>"""
-                        onStatusChanged(Status.NOT_READY, "Mantra MFS110 Scanner Disconnected")
-                    }
-                }
+        if (receiverRegistered) return
+        try {
+            val filter = IntentFilter().apply {
+                addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
+                addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
             }
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            activity.registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            activity.registerReceiver(usbReceiver, filter)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                context.registerReceiver(usbReceiver, filter)
+            }
+            receiverRegistered = true
+        } catch (_: Exception) {
         }
     }
 
     fun onDestroy() {
-        usbReceiver?.let {
+        if (receiverRegistered) {
             try {
-                activity.unregisterReceiver(it)
+                context.unregisterReceiver(usbReceiver)
             } catch (_: Exception) {
             }
-            usbReceiver = null
+            receiverRegistered = false
         }
     }
 }

@@ -1,14 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary">#1E3A8A</color>
-    <color name="primary_dark">#172554</color>
-    <color name="accent">#16A34A</color>
+    <color name="primary">#0D47A1</color>
+    <color name="primary_dark">#002171</color>
+    <color name="primary_light">#5472D3</color>
+    <color name="accent">#FF6F00</color>
+    <color name="accent_light">#FFA040</color>
+    <color name="background">#F5F7FB</color>
     <color name="surface">#FFFFFF</color>
-    <color name="text_primary">#111827</color>
-    <color name="text_secondary">#6B7280</color>
+    <color name="card_background">#FFFFFF</color>
+    <color name="text_primary">#212121</color>
+    <color name="text_secondary">#666666</color>
     <color name="text_on_primary">#FFFFFF</color>
-    <color name="divider">#E5E7EB</color>
-    <color name="progress_bar">#16A34A</color>
-    <color name="status_ready">#16A34A</color>
-    <color name="status_checking_bg">#F3F4F6</color>
+    <color name="status_ready">#2E7D32</color>
+    <color name="status_ready_bg">#E8F5E9</color>
+    <color name="status_not_ready">#C62828</color>
+    <color name="status_not_ready_bg">#FFEBEE</color>
+    <color name="status_checking">#EF6C00</color>
+    <color name="status_checking_bg">#FFF3E0</color>
+    <color name="divider">#E0E0E0</color>
+    <color name="progress_bar">#FF6F00</color>
 </resources>

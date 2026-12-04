@@ -1,65 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="portal_url" translatable="false">https://efps.gujarat.gov.in/</string>
+    <string name="toolbar_title">eFPS Lite</string>
+    <string name="portal_url" translatable="false">https://efps.gujarat.gov.in/loginroutingmanager/Login</string>
     <string name="bill_page_url" translatable="false">https://efps.gujarat.gov.in/webBillingApp8/BillDetails/eFPSBill</string>
-    <string name="default_efps_url" translatable="false">https://efps.gujarat.gov.in/loginroutingmanager/Login</string>
+    <string name="action_bill_guj">બિલ</string>
+    <string name="loading_bill_page">બિલ પેજ લોડ થઈ રહ્યું છે...</string>
 
-    <string name="app_title_short">eFPS Lite</string>
-    <string name="action_bill">બિલ</string>
+    <string name="rd_status_checking">Mantra Checking...</string>
+    <string name="rd_status_ready">Mantra Ready</string>
+    <string name="rd_status_not_found">Mantra Not Found</string>
+    <string name="rd_status_usb_needed">Connect USB OTG</string>
+
+    <string name="action_refresh">Refresh</string>
+    <string name="action_page_refresh">પેજ રીફ્રેશ થઈ રહ્યું છે...</string>
     <string name="action_phone_view">Phone View</string>
     <string name="action_desktop_view">Desktop View</string>
-    <string name="action_page_refresh">Page Refreshed</string>
-    <string name="smart_extension_btn">Smart OFF</string>
-    <string name="smart_status_on">Smart ON</string>
-    <string name="smart_status_off">Smart OFF</string>
-
-    <string name="loading_bill_page">Loading Bill Page…</string>
     <string name="mode_phone_view_active">Phone View Active</string>
     <string name="mode_desktop_view_active">Desktop View Active</string>
+    <string name="action_retry">Retry Connection</string>
+    <string name="smart_extension_btn">Smart</string>
 
-    <string name="error_network_title">No Internet Connection</string>
-    <string name="error_network_message">Unable to reach Gujarat eFPS Portal. Please check your internet connection and try again.</string>
-    <string name="action_retry">Retry</string>
-
-    <string name="rd_status_ready">Checking Mantra RD Service…</string>
-
-    <string name="nav_menu_home">eFPS Home</string>
-    <string name="nav_menu_profile">Profile (Login ID / FPSUID)</string>
+    <string name="nav_menu_home">Home (eFPS Login)</string>
+    <string name="nav_menu_profile">Profile (Login Details)</string>
     <string name="nav_menu_refresh">Refresh Page</string>
-    <string name="nav_menu_smart_settings">Smart Auto Clicker</string>
-    <string name="nav_section_mantra">Mantra L1 RD Service</string>
-    <string name="nav_menu_mantra_status">Mantra MFS110 Status</string>
-    <string name="nav_menu_open_mantra">Open / Install Mantra RD</string>
-    <string name="nav_section_settings">Settings &amp; Cache</string>
+    <string name="nav_menu_smart_settings">Smart Auto Click Settings</string>
+    <string name="nav_menu_mantra_section">Mantra RD Service</string>
+    <string name="nav_menu_open_mantra">Open Mantra App</string>
     <string name="nav_menu_clear_cache">Clear Cache &amp; Reload</string>
-    <string name="nav_menu_exit">Exit eFPS Lite</string>
+    <string name="nav_menu_exit">Exit</string>
+    <string name="nav_header_title">eFPS Smart Browser</string>
 
-    <string name="cache_cleared">Cache &amp; cookies cleared</string>
-    <string name="exit_press_again">Press back again to exit eFPS Lite</string>
+    <string name="error_no_internet_title">No Internet Connection</string>
+    <string name="error_no_internet_desc">Unable to load eFPS Gujarat Portal. Please check your internet connection and try again.</string>
 
-    <string name="profile_dialog_title">Profile Credentials</string>
-    <string name="profile_dialog_subtitle">Saved securely on your device only</string>
-    <string name="action_profile">Profile</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="cache_cleared">Cache cleared and page reloaded</string>
+
+    <!-- Preserved strings referenced by existing auxiliary dialogs -->
     <string name="action_close">Close</string>
-    <string name="label_login_id">Login ID</string>
-    <string name="hint_enter_login_id">Enter Login ID</string>
-    <string name="label_password">Password</string>
-    <string name="hint_enter_password">Enter Password</string>
-    <string name="label_fpsuid">FPSUID</string>
-    <string name="hint_enter_fpsuid">Enter FPSUID</string>
-    <string name="action_clear">Clear</string>
-    <string name="action_autofill">Auto-Fill</string>
-    <string name="action_save">Save</string>
-    <string name="profile_security_note">Stored locally in private app preferences.</string>
-    <string name="profile_cleared_toast">Profile credentials cleared</string>
-    <string name="profile_saved_toast">Profile credentials saved</string>
-    <string name="profile_autofilled_toast">Auto-filled on portal</string>
-
-    <!-- eFPS Card 00 Subscription (₹300 / 6 Months) -->
-    <string name="nav_section_subscription">eFPS Card 00 Premium</string>
-    <string name="nav_menu_efps_subscription">Remove Ads • ₹300 / 6 Months</string>
-    <string name="nav_menu_efps_subscription_active">Premium Active (Ad-Free • 6M)</string>
-    <string name="efps_badge_premium_active">★ PREMIUM ACTIVE • AD-FREE</string>
     <string name="efps_sub_title">eFPS Card 00 Premium</string>
     <string name="efps_sub_subtitle">6 Months Plan • Only for Card 00 (eFPS)</string>
     <string name="efps_sub_default_price">₹300 / 6 Months</string>
@@ -68,9 +46,7 @@
     <string name="efps_sub_benefit_smart_title">Smart Auto Clicker ON (6 Months)</string>
     <string name="efps_sub_benefit_smart_desc">Bina Rewarded Video Ad dekhe Smart Auto Clicker 6 mahine tak direct ON rahega.</string>
     <string name="efps_sub_scope_note">Note: This subscription applies only to Card 00 (eFPS). Other Studio tools remain free with ads.</string>
-    <string name="efps_sub_btn_subscribe">Subscribe • %1$s</string>
     <string name="efps_sub_btn_restore">Restore Purchase</string>
-    <string name="efps_sub_btn_manage">Manage on Google Play</string>
     <string name="efps_sub_active_banner">eFPS 6-Month Premium Active</string>
     <string name="efps_sub_active_desc">All Card 00 ads removed &amp; Smart Auto Clicker unlocked via Google Play.</string>
 </resources>

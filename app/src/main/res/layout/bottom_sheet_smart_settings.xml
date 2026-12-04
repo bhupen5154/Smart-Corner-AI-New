@@ -7,7 +7,6 @@
     android:orientation="vertical"
     android:padding="16dp">
 
-    <!-- Bottom Sheet Drag Handle -->
     <View
         android:layout_width="40dp"
         android:layout_height="4dp"
@@ -15,7 +14,6 @@
         android:layout_marginBottom="12dp"
         android:background="#D1D5DB" />
 
-    <!-- Header Row -->
     <RelativeLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -57,16 +55,15 @@
             android:src="@drawable/ic_close" />
     </RelativeLayout>
 
-    <!-- Master Switch Card (Prominent Header) -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/cardMasterSwitch"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="12dp"
-        app:cardBackgroundColor="#FEF2F2"
+        app:cardBackgroundColor="#F0FDF4"
         app:cardCornerRadius="12dp"
         app:cardElevation="2dp"
-        app:strokeColor="#DC2626"
+        app:strokeColor="#16A34A"
         app:strokeWidth="1.5dp">
 
         <LinearLayout
@@ -82,7 +79,7 @@
                 android:layout_height="28dp"
                 android:contentDescription="Master Switch"
                 android:src="@drawable/ic_bolt"
-                app:tint="#DC2626" />
+                app:tint="#16A34A" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -95,8 +92,8 @@
                     android:id="@+id/tvMasterTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Auto Clicker OFF"
-                    android:textColor="#DC2626"
+                    android:text="Auto Clicker ON"
+                    android:textColor="#16A34A"
                     android:textSize="15sp"
                     android:textStyle="bold" />
 
@@ -105,8 +102,8 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Status: PAUSED (Red) • Watch Ad to ON"
-                    android:textColor="#B91C1C"
+                    android:text="Status: ACTIVE (Green)"
+                    android:textColor="#15803D"
                     android:textSize="12sp" />
             </LinearLayout>
 
@@ -114,12 +111,11 @@
                 android:id="@+id/swMaster"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:checked="false"
+                android:checked="true"
                 app:useMaterialThemeColors="true" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- Scrollable List of 13 Feature Switches -->
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -131,7 +127,6 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- Switch 1 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -168,7 +163,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Switch 2 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -205,7 +199,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Switch 3 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -230,7 +223,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="3. Member Select -> Auto Next"
+                        android:text="3. Member Select -&gt; Auto Next"
                         android:textColor="@color/text_primary"
                         android:textSize="13sp" />
 
@@ -242,7 +235,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Switch 4 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -267,7 +259,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="4. Entitlement -> Auto &quot;Next »&quot;"
+                        android:text="4. Entitlement -&gt; Auto &quot;Next »&quot;"
                         android:textColor="@color/text_primary"
                         android:textSize="13sp" />
 
@@ -279,7 +271,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Switch 5 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -304,7 +295,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="5. Summary -> Auto &quot;Payment »&quot;"
+                        android:text="5. Summary -&gt; Auto &quot;Payment »&quot;"
                         android:textColor="@color/text_primary"
                         android:textSize="13sp" />
 
@@ -316,7 +307,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Switch 6 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -353,7 +343,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Switch 7 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -390,7 +379,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Switch 8 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -427,7 +415,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Switch 9 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -452,7 +439,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="9. RePrintBill -> Auto 1st Row"
+                        android:text="9. RePrintBill -&gt; Auto 1st Row"
                         android:textColor="@color/text_primary"
                         android:textSize="13sp" />
 
@@ -464,7 +451,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Switch 10 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -489,7 +475,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="10. Print Click -> Auto &quot;ફરીથિ રેશન...&quot;"
+                        android:text="10. Print Click -&gt; Auto &quot;ફરીથિ રેશન...&quot;"
                         android:textColor="@color/text_primary"
                         android:textSize="13sp" />
 
@@ -501,7 +487,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Switch 11 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -538,7 +523,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Switch 12 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -575,7 +559,6 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Switch 13 -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -615,7 +598,6 @@
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Bottom Note -->
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

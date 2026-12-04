@@ -1,105 +1,61 @@
 package com.example.efps
 
-import android.graphics.Color
-import android.graphics.drawable.ColorDrawable
+import android.app.Dialog
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.view.Window
 import android.widget.Button
-import android.widget.EditText
-import android.widget.ImageView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.DialogFragment
 import com.example.R
+import com.google.android.material.textfield.TextInputEditText
 
-/**
- * Lightweight, fast popup dialog for saving and auto-filling
- * Login ID, Password, and FPSUID credentials locally on device.
- */
-class ProfileCredentialsDialog() : DialogFragment() {
+class ProfileCredentialsDialog(
+    private val credentialsManager: ProfileCredentialsManager,
+    private val onSaved: () -> Unit
+) : DialogFragment() {
 
-    private var profileCredentialsManager: ProfileCredentialsManager? = null
-    private var onAutoFillRequested: (() -> Unit)? = null
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val view = LayoutInflater.from(requireContext())
+            .inflate(R.layout.dialog_profile_credentials, null)
 
-    constructor(
-        profileCredentialsManager: ProfileCredentialsManager,
-        onAutoFillRequested: () -> Unit
-    ) : this() {
-        this.profileCredentialsManager = profileCredentialsManager
-        this.onAutoFillRequested = onAutoFillRequested
-    }
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View? {
-        dialog?.window?.apply {
-            requestFeature(Window.FEATURE_NO_TITLE)
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        }
-        return inflater.inflate(R.layout.dialog_profile_credentials, container, false)
-    }
-
-    override fun onStart() {
-        super.onStart()
-        dialog?.window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.92).toInt(),
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-
-        val manager = profileCredentialsManager ?: ProfileCredentialsManager(requireContext())
-
-        val etLoginId = view.findViewById<EditText>(R.id.etProfileLoginId)
-        val etPassword = view.findViewById<EditText>(R.id.etProfilePassword)
-        val etFpsUid = view.findViewById<EditText>(R.id.etProfileFpsUid)
-        val btnClose = view.findViewById<ImageView>(R.id.btnProfileDialogClose)
+        val etLoginId = view.findViewById<TextInputEditText>(R.id.etLoginId)
+        val etPassword = view.findViewById<TextInputEditText>(R.id.etPassword)
+        val etFpsUid = view.findViewById<TextInputEditText>(R.id.etFpsUid)
         val btnClear = view.findViewById<Button>(R.id.btnProfileClear)
-        val btnAutoFill = view.findViewById<Button>(R.id.btnProfileAutoFill)
+        val btnCancel = view.findViewById<Button>(R.id.btnProfileCancel)
         val btnSave = view.findViewById<Button>(R.id.btnProfileSave)
 
-        // Pre-fill with existing saved credentials
-        etLoginId.setText(manager.loginId)
-        etPassword.setText(manager.password)
-        etFpsUid.setText(manager.fpsUid)
+        etLoginId.setText(credentialsManager.loginId)
+        etPassword.setText(credentialsManager.password)
+        etFpsUid.setText(credentialsManager.fpsUid)
 
-        btnClose.setOnClickListener {
-            dismiss()
-        }
+        val dialog = AlertDialog.Builder(requireContext())
+            .setView(view)
+            .create()
 
         btnClear.setOnClickListener {
+            credentialsManager.clearAll()
             etLoginId.setText("")
             etPassword.setText("")
             etFpsUid.setText("")
-            manager.save("", "", "")
-            Toast.makeText(requireContext(), getString(R.string.profile_cleared_toast), Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "Profile details cleared", Toast.LENGTH_SHORT).show()
+        }
+
+        btnCancel.setOnClickListener {
+            dismiss()
         }
 
         btnSave.setOnClickListener {
-            val login = etLoginId.text.toString().trim()
-            val pass = etPassword.text.toString()
-            val fps = etFpsUid.text.toString().trim()
-
-            manager.save(login, pass, fps)
-            Toast.makeText(requireContext(), getString(R.string.profile_saved_toast), Toast.LENGTH_SHORT).show()
+            val loginId = etLoginId.text?.toString().orEmpty()
+            val password = etPassword.text?.toString().orEmpty()
+            val fpsUid = etFpsUid.text?.toString().orEmpty()
+            credentialsManager.saveAll(loginId, password, fpsUid)
+            Toast.makeText(requireContext(), "Profile saved locally!", Toast.LENGTH_SHORT).show()
+            onSaved()
             dismiss()
         }
 
-        btnAutoFill.setOnClickListener {
-            val login = etLoginId.text.toString().trim()
-            val pass = etPassword.text.toString()
-            val fps = etFpsUid.text.toString().trim()
-
-            manager.save(login, pass, fps)
-            onAutoFillRequested?.invoke()
-            Toast.makeText(requireContext(), getString(R.string.profile_autofilled_toast), Toast.LENGTH_SHORT).show()
-            dismiss()
-        }
+        return dialog
     }
 }
