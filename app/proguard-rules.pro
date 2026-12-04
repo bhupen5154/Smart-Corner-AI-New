@@ -1,14 +1,14 @@
 # ProGuard and R8 Optimization Rules for Smart Corner AI
 
-# General optimizations
+# General R8 optimizations & package flattening for high obfuscation % and smaller DEX/APK size
 -dontusemixedcaseclassnames
--optimizationpasses 2
+-repackageclasses 'o'
 -allowaccessmodification
 
-# Keep annotations and generic signatures required for Room & Moshi reflection
+# Keep annotations and generic signatures required for Room, Retrofit & Moshi reflection
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# Strip android.util.Log calls in release build to shrink bytecode size
+# Strip debug/verbose/info Log calls in release build to shrink bytecode and reduce runtime overhead
 -assumenosideeffects class android.util.Log {
     public static *** d(...);
     public static *** v(...);
@@ -21,7 +21,7 @@
 # ML Kit (Play Services AARs supply their own consumer ProGuard rules)
 -dontwarn com.google.mlkit.**
 
-# Google Play Services, Billing & AdMob (AARs supply consumer ProGuard rules; keep reflection-only entries)
+# Google Play Services, Billing & AdMob (AARs supply consumer ProGuard rules)
 -dontwarn com.google.android.gms.**
 -dontwarn com.google.ads.**
 -dontwarn com.android.billingclient.**
@@ -38,24 +38,23 @@
 -keepclassmembers,allowobfuscation class com.example.data.api.** { *; }
 -keepclassmembers,allowobfuscation class com.example.data.model.** { *; }
 
-# Room Database
--keep class * extends androidx.room.RoomDatabase
+# Room Database (keep only database constructors; allow obfuscation on entities & DAOs)
 -dontwarn androidx.room.**
--keepclassmembers class * extends androidx.room.RoomDatabase {
+-keep class * extends androidx.room.RoomDatabase {
     <init>();
 }
--keep @androidx.room.Entity class * { *; }
--keep @androidx.room.Dao interface * { *; }
+-keepclassmembers,allowobfuscation @androidx.room.Entity class * { *; }
+-keepclassmembers,allowobfuscation @androidx.room.Dao interface * { *; }
 
 # Jetpack Compose & ViewModel
 -dontwarn androidx.compose.**
 
-# Keep Javascript Interfaces for Mantra RD Service and WebView
--keepattributes JavascriptInterface, *Annotation*
+# Keep ONLY JavascriptInterface methods for WebView Mantra RD Service bridge
+# (Avoid '-keep class * extends java.lang.Object' which prevents R8 from obfuscating/shrinking the entire app)
+-keepattributes JavascriptInterface
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
-
--keep class * extends java.lang.Object {
+-keep,allowobfuscation class com.example.efps.WebViewManager$MantraRdBridge {
     @android.webkit.JavascriptInterface <methods>;
 }

@@ -293,6 +293,13 @@ class WebViewManager(
         mainHandler.removeCallbacksAndMessages(null)
         keepAliveScheduler?.shutdownNow()
         releaseWakeLock()
+        try {
+            webView.stopLoading()
+            webView.removeJavascriptInterface("AndroidMantraBridge")
+            (webView.parent as? android.view.ViewGroup)?.removeView(webView)
+            webView.destroy()
+        } catch (_: Exception) {
+        }
     }
 
     private fun acquireWakeLock() {
