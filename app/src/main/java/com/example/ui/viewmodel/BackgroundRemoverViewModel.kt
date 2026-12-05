@@ -3,12 +3,11 @@ package com.example.ui.viewmodel
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
-import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.analyzer.BackgroundRemoverEngine
+import com.example.utils.BitmapUtils
 import com.example.utils.ImageSaver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -19,7 +18,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.InputStream
 
 class BackgroundRemoverViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -46,6 +44,10 @@ class BackgroundRemoverViewModel(application: Application) : AndroidViewModel(ap
     private val _toastEvent = MutableSharedFlow<String>()
     val toastEvent: SharedFlow<String> = _toastEvent.asSharedFlow()
 
+    fun prewarm() {
+        engine.prewarm()
+    }
+
     fun processImageUri(context: Context, uri: Uri) {
         viewModelScope.launch {
             _isProcessing.value = true
@@ -53,19 +55,21 @@ class BackgroundRemoverViewModel(application: Application) : AndroidViewModel(ap
                 val bitmap = loadBitmapFromUri(context, uri)
                 if (bitmap == null) {
                     _toastEvent.emit("Failed to load selected image")
-                    _isProcessing.value = false
                     return@launch
                 }
 
                 _originalBitmap.value = bitmap
-                val cutout = engine.removeBackground(bitmap)
-                _cutoutBitmap.value = cutout
-
-                updateComposition()
-                _toastEvent.emit("Background removed successfully!")
-            } catch (e: Exception) {
-                e.printStackTrace()
-                _toastEvent.emit("Background removal failed: ${e.localizedMessage}")
+                val result = engine.removeBackgroundWithResult(bitmap)
+                if (result.backgroundRemoved) {
+                    _cutoutBitmap.value = result.bitmap
+                    updateComposition()
+                    _toastEvent.emit("Background removed successfully!")
+                } else {
+                    _toastEvent.emit(result.errorMessage ?: "Background removal failed. Please try again.")
+                }
+            } catch (t: Throwable) {
+                t.printStackTrace()
+                _toastEvent.emit("Background removal failed: ${t.localizedMessage ?: "Please try again"}")
             } finally {
                 _isProcessing.value = false
             }
@@ -77,14 +81,17 @@ class BackgroundRemoverViewModel(application: Application) : AndroidViewModel(ap
             _isProcessing.value = true
             try {
                 _originalBitmap.value = sampleBitmap
-                val cutout = engine.removeBackground(sampleBitmap)
-                _cutoutBitmap.value = cutout
-
-                updateComposition()
-                _toastEvent.emit("Sample background removed!")
-            } catch (e: Exception) {
-                e.printStackTrace()
-                _toastEvent.emit("Error processing sample: ${e.localizedMessage}")
+                val result = engine.removeBackgroundWithResult(sampleBitmap)
+                if (result.backgroundRemoved) {
+                    _cutoutBitmap.value = result.bitmap
+                    updateComposition()
+                    _toastEvent.emit("Sample background removed!")
+                } else {
+                    _toastEvent.emit(result.errorMessage ?: "Background removal failed. Please try again.")
+                }
+            } catch (t: Throwable) {
+                t.printStackTrace()
+                _toastEvent.emit("Error processing sample: ${t.localizedMessage ?: "Please try again"}")
             } finally {
                 _isProcessing.value = false
             }
@@ -96,14 +103,17 @@ class BackgroundRemoverViewModel(application: Application) : AndroidViewModel(ap
             _isProcessing.value = true
             try {
                 _originalBitmap.value = bitmap
-                val cutout = engine.removeBackground(bitmap)
-                _cutoutBitmap.value = cutout
-
-                updateComposition()
-                _toastEvent.emit("Background removed on cropped photo!")
-            } catch (e: Exception) {
-                e.printStackTrace()
-                _toastEvent.emit("Background removal failed: ${e.localizedMessage}")
+                val result = engine.removeBackgroundWithResult(bitmap)
+                if (result.backgroundRemoved) {
+                    _cutoutBitmap.value = result.bitmap
+                    updateComposition()
+                    _toastEvent.emit("Background removed successfully!")
+                } else {
+                    _toastEvent.emit(result.errorMessage ?: "Background removal failed. Please try again.")
+                }
+            } catch (t: Throwable) {
+                t.printStackTrace()
+                _toastEvent.emit("Background removal failed: ${t.localizedMessage ?: "Please try again"}")
             } finally {
                 _isProcessing.value = false
             }
@@ -138,7 +148,7 @@ class BackgroundRemoverViewModel(application: Application) : AndroidViewModel(ap
 
     fun saveResultToGallery(context: Context) {
         val bitmapToSave = _composedBitmap.value ?: _cutoutBitmap.value ?: return
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             try {
                 val isTransparent = _selectedBgColor.value == null && _selectedBgImage.value == null
                 val formatStr = if (isTransparent) "png" else "jpeg"
@@ -159,9 +169,9 @@ class BackgroundRemoverViewModel(application: Application) : AndroidViewModel(ap
                 } else {
                     _toastEvent.emit(saveResult.message)
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
-                _toastEvent.emit("Failed to save image: ${e.localizedMessage}")
+            } catch (t: Throwable) {
+                t.printStackTrace()
+                _toastEvent.emit("Failed to save image: ${t.localizedMessage ?: "Unknown error"}")
             }
         }
     }
@@ -175,36 +185,18 @@ class BackgroundRemoverViewModel(application: Application) : AndroidViewModel(ap
         _isProcessing.value = false
     }
 
+    override fun onCleared() {
+        super.onCleared()
+        engine.close()
+    }
+
     private suspend fun loadBitmapFromUri(context: Context, uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
-        try {
-            // First decode bounds only
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, options)
-            }
-
-            val maxTargetDim = 2560
-            var sampleSize = 1
-            if (options.outWidth > maxTargetDim || options.outHeight > maxTargetDim) {
-                val halfWidth = options.outWidth / 2
-                val halfHeight = options.outHeight / 2
-                while (halfWidth / sampleSize >= maxTargetDim || halfHeight / sampleSize >= maxTargetDim) {
-                    sampleSize *= 2
-                }
-            }
-
-            // Decode actual bitmap with safe sample size
-            val decodeOptions = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOptions)
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-            null
-        }
+        BitmapUtils.decodeSampledBitmapFromUri(
+            context = context,
+            uri = uri,
+            reqWidth = 2048,
+            reqHeight = 2048,
+            applyExif = true
+        )
     }
 }

@@ -22,11 +22,13 @@ import android.provider.MediaStore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.print.PrintHelper
+import com.example.data.analyzer.ParallelBackgroundRemover
+import com.example.utils.BitmapUtils
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
-import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
-import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
+import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -126,12 +128,21 @@ class PassportPhotoViewModel : ViewModel() {
     val uiEvent: SharedFlow<PassportUiEvent> = _uiEvent.asSharedFlow()
 
     private var reprocessJob: Job? = null
+    @Volatile
+    private var backgroundRemover: ParallelBackgroundRemover? = null
 
-    private val subjectSegmenter by lazy {
-        val options = SubjectSegmenterOptions.Builder()
-            .enableForegroundConfidenceMask()
-            .build()
-        SubjectSegmentation.getClient(options)
+    private fun getOrCreateBackgroundRemover(context: Context): ParallelBackgroundRemover {
+        return backgroundRemover ?: synchronized(this) {
+            backgroundRemover ?: ParallelBackgroundRemover(context.applicationContext).also {
+                backgroundRemover = it
+            }
+        }
+    }
+
+    fun prewarm(context: Context) {
+        try {
+            getOrCreateBackgroundRemover(context).prewarmModule()
+        } catch (_: Throwable) {}
     }
 
     init {
@@ -141,8 +152,9 @@ class PassportPhotoViewModel : ViewModel() {
     override fun onCleared() {
         super.onCleared()
         try {
-            subjectSegmenter.close()
-        } catch (_: Exception) {}
+            backgroundRemover?.close()
+            backgroundRemover = null
+        } catch (_: Throwable) {}
     }
 
     private fun loadDefaultSamplePortrait() {
@@ -278,7 +290,13 @@ class PassportPhotoViewModel : ViewModel() {
         }
     }
 
-    fun onImageSelected(context: Context, uri: Uri) {
+    fun onImageSelected(
+        context: Context,
+        uri: Uri,
+        onLoadedForCrop: ((Bitmap) -> Unit)? = null
+    ) {
+        val appContext = context.applicationContext
+        getOrCreateBackgroundRemover(appContext)
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 selectedImageUri = uri,
@@ -287,11 +305,21 @@ class PassportPhotoViewModel : ViewModel() {
             )
 
             val loadedBitmap = withContext(Dispatchers.IO) {
-                val decoded = com.example.utils.BitmapUtils.decodeSampledBitmapFromUri(context, uri, 3072, 3072)
-                if (decoded != null) applyExifOrientation(context, uri, decoded) else null
+                try {
+                    BitmapUtils.decodeSampledBitmapFromUri(
+                        context = appContext,
+                        uri = uri,
+                        reqWidth = 2048,
+                        reqHeight = 2048,
+                        applyExif = true
+                    )
+                } catch (t: Throwable) {
+                    t.printStackTrace()
+                    null
+                }
             }
 
-            if (loadedBitmap == null) {
+            if (loadedBitmap == null || loadedBitmap.isRecycled) {
                 _uiState.value = _uiState.value.copy(
                     isProcessing = false,
                     statusMessage = "Failed to load image"
@@ -302,68 +330,122 @@ class PassportPhotoViewModel : ViewModel() {
 
             _uiState.value = _uiState.value.copy(
                 originalBitmap = loadedBitmap,
+                zoomScale = 1.0f,
+                panOffsetX = 0f,
+                panOffsetY = 0f,
+                rotationDegrees = 0f,
+                flipHorizontal = false,
+                flipVertical = false,
                 statusMessage = "Detecting Face..."
             )
 
-            // Run ML Kit Face Detection
+            // Open crop dialog cleanly AFTER the new bitmap is decoded (prevents stale/OOM race)
+            onLoadedForCrop?.invoke(loadedBitmap)
+
+            // Run ML Kit Face Detection safely
             detectFaceAndAutoCrop(loadedBitmap)
         }
     }
 
+    private fun applyFallbackFaceBounds(bitmap: Bitmap) {
+        if (bitmap.isRecycled) return
+        val fallbackBounds = RectF(
+            bitmap.width * 0.2f,
+            bitmap.height * 0.15f,
+            bitmap.width * 0.8f,
+            bitmap.height * 0.65f
+        )
+        _uiState.value = _uiState.value.copy(
+            isFaceDetected = true,
+            detectedFaceBounds = fallbackBounds,
+            statusMessage = "Aligned to passport size frame."
+        )
+        reprocessImage()
+    }
+
     private fun detectFaceAndAutoCrop(bitmap: Bitmap) {
         viewModelScope.launch(Dispatchers.IO) {
-            val options = FaceDetectorOptions.Builder()
-                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
-                .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
-                .build()
+            if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
+                _uiState.value = _uiState.value.copy(isProcessing = false)
+                return@launch
+            }
 
-            val detector = FaceDetection.getClient(options)
-            val image = InputImage.fromBitmap(bitmap, 0)
+            var scaledCopy: Bitmap? = null
+            var detector: com.google.mlkit.vision.face.FaceDetector? = null
+            try {
+                // Scale down large bitmaps for fast, memory-safe ML Kit face detection
+                val origW = bitmap.width
+                val origH = bitmap.height
+                val maxSide = max(origW, origH)
+                val scale = if (maxSide > 1024) 1024f / maxSide.toFloat() else 1f
+                val detectBitmap = if (scale < 1f) {
+                    Bitmap.createScaledBitmap(
+                        bitmap,
+                        (origW * scale).roundToInt().coerceAtLeast(1),
+                        (origH * scale).roundToInt().coerceAtLeast(1),
+                        true
+                    ).also { scaledCopy = it }
+                } else {
+                    bitmap
+                }
 
-            detector.process(image)
-                .addOnSuccessListener { faces ->
-                    if (faces.isNotEmpty()) {
-                        val firstFace = faces[0]
-                        val bounds = RectF(firstFace.boundingBox)
-                        _uiState.value = _uiState.value.copy(
-                            isFaceDetected = true,
-                            detectedFaceBounds = bounds,
-                            statusMessage = "Face detected and auto-aligned!"
-                        )
-                    } else {
-                        val fallbackBounds = RectF(
-                            bitmap.width * 0.2f,
-                            bitmap.height * 0.15f,
-                            bitmap.width * 0.8f,
-                            bitmap.height * 0.65f
-                        )
-                        _uiState.value = _uiState.value.copy(
-                            isFaceDetected = true,
-                            detectedFaceBounds = fallbackBounds,
-                            statusMessage = "Aligned to passport size frame."
-                        )
+                val options = FaceDetectorOptions.Builder()
+                    .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+                    .build()
+
+                detector = FaceDetection.getClient(options)
+                val image = InputImage.fromBitmap(detectBitmap, 0)
+
+                detector.process(image)
+                    .addOnSuccessListener { faces ->
+                        try {
+                            if (faces.isNotEmpty()) {
+                                val box = faces[0].boundingBox
+                                val invScale = if (scale > 0f) 1f / scale else 1f
+                                val bounds = RectF(
+                                    box.left * invScale,
+                                    box.top * invScale,
+                                    box.right * invScale,
+                                    box.bottom * invScale
+                                )
+                                _uiState.value = _uiState.value.copy(
+                                    isFaceDetected = true,
+                                    detectedFaceBounds = bounds,
+                                    statusMessage = "Face detected and auto-aligned!"
+                                )
+                                reprocessImage()
+                            } else {
+                                applyFallbackFaceBounds(bitmap)
+                            }
+                        } catch (_: Throwable) {
+                            applyFallbackFaceBounds(bitmap)
+                        }
                     }
-                    reprocessImage()
+                    .addOnFailureListener {
+                        applyFallbackFaceBounds(bitmap)
+                    }
+                    .addOnCompleteListener {
+                        try {
+                            detector?.close()
+                        } catch (_: Throwable) {}
+                        scaledCopy?.let {
+                            if (it != bitmap && !it.isRecycled) {
+                                it.recycle()
+                            }
+                        }
+                    }
+            } catch (t: Throwable) {
+                t.printStackTrace()
+                try {
+                    detector?.close()
+                } catch (_: Throwable) {}
+                scaledCopy?.let {
+                    if (it != bitmap && !it.isRecycled) {
+                        it.recycle()
+                    }
                 }
-                .addOnFailureListener {
-                    val fallbackBounds = RectF(
-                        bitmap.width * 0.2f,
-                        bitmap.height * 0.15f,
-                        bitmap.width * 0.8f,
-                        bitmap.height * 0.65f
-                    )
-                    _uiState.value = _uiState.value.copy(
-                        isFaceDetected = true,
-                        detectedFaceBounds = fallbackBounds,
-                        statusMessage = "Aligned to passport size frame."
-                    )
-                    reprocessImage()
-                }
-                .addOnCompleteListener {
-                    try {
-                        detector.close()
-                    } catch (_: Exception) {}
-                }
+                applyFallbackFaceBounds(bitmap)
+            }
         }
     }
 
@@ -539,119 +621,76 @@ class PassportPhotoViewModel : ViewModel() {
     fun reprocessImage(debounceMs: Long = 0L) {
         val currentState = _uiState.value
         val original = currentState.originalBitmap ?: return
+        if (original.isRecycled) return
 
         reprocessJob?.cancel()
         reprocessJob = viewModelScope.launch(Dispatchers.IO) {
-            if (debounceMs > 0L) {
-                delay(debounceMs)
+            try {
+                if (debounceMs > 0L) {
+                    delay(debounceMs)
+                }
+                if (!isActive || original.isRecycled) return@launch
+
+                _uiState.value = _uiState.value.copy(isProcessing = true)
+
+                // Step 1: Handle background removal if enabled
+                val baseBitmap = if (currentState.removeBackground) {
+                    performBackgroundRemoval(original, currentState)
+                } else {
+                    original
+                }
+                if (!isActive || baseBitmap.isRecycled) return@launch
+
+                // Step 2: Crop single passport photo based on size & face bounds & zoom/pan
+                val singlePhoto = createSinglePassportPhoto(baseBitmap, currentState)
+                if (!isActive) return@launch
+
+                // Step 3: Render sheet or single result
+                val finalRender = when (currentState.selectedSize) {
+                    PassportSize.SINGLE_35_45_MM,
+                    PassportSize.SINGLE_2_2_INCH,
+                    PassportSize.CUSTOM -> singlePhoto
+
+                    PassportSize.SHEET_4X6 -> createSheetLayout(singlePhoto, columns = 4, rows = 2, canvasWidthPx = 1800, canvasHeightPx = 1200)
+                    PassportSize.SHEET_A5 -> createSheetLayout(singlePhoto, columns = 4, rows = 4, canvasWidthPx = 1748, canvasHeightPx = 2480)
+                    PassportSize.SHEET_A4 -> createSheetLayout(singlePhoto, columns = 4, rows = 8, canvasWidthPx = 2480, canvasHeightPx = 3508)
+                }
+                if (!isActive) return@launch
+
+                _uiState.value = _uiState.value.copy(
+                    singlePassportBitmap = singlePhoto,
+                    finalRenderedBitmap = finalRender,
+                    isProcessing = false
+                )
+            } catch (t: Throwable) {
+                t.printStackTrace()
+                _uiState.value = _uiState.value.copy(
+                    isProcessing = false,
+                    statusMessage = "Could not process photo"
+                )
             }
-            if (!isActive) return@launch
-
-            _uiState.value = _uiState.value.copy(isProcessing = true)
-
-            // Step 1: Handle background removal if enabled
-            val baseBitmap = if (currentState.removeBackground) {
-                performBackgroundRemoval(original, currentState)
-            } else {
-                original
-            }
-            if (!isActive) return@launch
-
-            // Step 2: Crop single passport photo based on size & face bounds & zoom/pan
-            val singlePhoto = createSinglePassportPhoto(baseBitmap, currentState)
-            if (!isActive) return@launch
-
-            // Step 3: Render sheet or single result
-            val finalRender = when (currentState.selectedSize) {
-                PassportSize.SINGLE_35_45_MM,
-                PassportSize.SINGLE_2_2_INCH,
-                PassportSize.CUSTOM -> singlePhoto
-
-                PassportSize.SHEET_4X6 -> createSheetLayout(singlePhoto, columns = 4, rows = 2, canvasWidthPx = 1800, canvasHeightPx = 1200)
-                PassportSize.SHEET_A5 -> createSheetLayout(singlePhoto, columns = 4, rows = 4, canvasWidthPx = 1748, canvasHeightPx = 2480)
-                PassportSize.SHEET_A4 -> createSheetLayout(singlePhoto, columns = 4, rows = 8, canvasWidthPx = 2480, canvasHeightPx = 3508)
-            }
-            if (!isActive) return@launch
-
-            _uiState.value = _uiState.value.copy(
-                singlePassportBitmap = singlePhoto,
-                finalRenderedBitmap = finalRender,
-                isProcessing = false
-            )
         }
     }
 
     private suspend fun performBackgroundRemoval(src: Bitmap, state: PassportPhotoUiState): Bitmap {
         return try {
-            val inputImage = InputImage.fromBitmap(src, 0)
-
-            val maskResult = kotlin.coroutines.suspendCoroutine<Bitmap?> { continuation ->
-                subjectSegmenter.process(inputImage)
-                    .addOnSuccessListener { result ->
-                        val buffer = result.foregroundConfidenceMask
-                        if (buffer == null) {
-                            continuation.resumeWith(Result.success(null))
-                            return@addOnSuccessListener
-                        }
-
-                        val resultBitmap = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
-
-                        val bgColor = when (state.selectedBgColor) {
-                            PassportBgColor.WHITE -> Color.WHITE
-                            PassportBgColor.BLUE -> Color.parseColor("#1D4ED8")
-                            PassportBgColor.LIGHT_GRAY -> Color.parseColor("#E5E7EB")
-                            PassportBgColor.RED -> Color.parseColor("#DC2626")
-                            PassportBgColor.TRANSPARENT -> Color.TRANSPARENT
-                            PassportBgColor.CUSTOM -> state.customBgColorHex
-                        }
-
-                        val totalPixels = src.width * src.height
-                        val srcPixels = IntArray(totalPixels)
-                        src.getPixels(srcPixels, 0, src.width, 0, 0, src.width, src.height)
-
-                        val bgR = Color.red(bgColor)
-                        val bgG = Color.green(bgColor)
-                        val bgB = Color.blue(bgColor)
-                        val bgA = Color.alpha(bgColor)
-
-                        buffer.rewind()
-                        val limit = minOf(totalPixels, buffer.remaining())
-                        val outPixels = IntArray(totalPixels)
-                        for (i in 0 until limit) {
-                            val confidence = buffer.get()
-                            when {
-                                confidence >= 0.70f -> outPixels[i] = srcPixels[i]
-                                confidence <= 0.25f -> outPixels[i] = bgColor
-                                else -> {
-                                    val fgAlpha = ((confidence - 0.25f) / 0.45f).coerceIn(0f, 1f)
-                                    val invAlpha = 1f - fgAlpha
-                                    val sp = srcPixels[i]
-                                    if (bgA == 0) {
-                                        val outAlpha = (Color.alpha(sp) * fgAlpha).toInt().coerceIn(0, 255)
-                                        outPixels[i] = Color.argb(outAlpha, Color.red(sp), Color.green(sp), Color.blue(sp))
-                                    } else {
-                                        val r = (Color.red(sp) * fgAlpha + bgR * invAlpha).toInt().coerceIn(0, 255)
-                                        val g = (Color.green(sp) * fgAlpha + bgG * invAlpha).toInt().coerceIn(0, 255)
-                                        val b = (Color.blue(sp) * fgAlpha + bgB * invAlpha).toInt().coerceIn(0, 255)
-                                        outPixels[i] = Color.argb(255, r, g, b)
-                                    }
-                                }
-                            }
-                        }
-                        for (i in limit until totalPixels) {
-                            outPixels[i] = bgColor
-                        }
-
-                        resultBitmap.setPixels(outPixels, 0, src.width, 0, 0, src.width, src.height)
-                        continuation.resumeWith(Result.success(resultBitmap))
-                    }
-                    .addOnFailureListener {
-                        continuation.resumeWith(Result.success(null))
-                    }
+            val remover = backgroundRemover ?: return src
+            val bgColor = when (state.selectedBgColor) {
+                PassportBgColor.WHITE -> Color.WHITE
+                PassportBgColor.BLUE -> Color.parseColor("#1D4ED8")
+                PassportBgColor.LIGHT_GRAY -> Color.parseColor("#E5E7EB")
+                PassportBgColor.RED -> Color.parseColor("#DC2626")
+                PassportBgColor.TRANSPARENT -> Color.TRANSPARENT
+                PassportBgColor.CUSTOM -> state.customBgColorHex
             }
 
-            maskResult ?: src
-        } catch (e: Exception) {
+            val result = remover.removeBackgroundWithColor(src, bgColor)
+            if (!result.backgroundRemoved && !result.errorMessage.isNullOrBlank()) {
+                _uiEvent.emit(PassportUiEvent.ShowToast(result.errorMessage))
+            }
+            result.bitmap
+        } catch (t: Throwable) {
+            t.printStackTrace()
             src
         }
     }

@@ -1938,25 +1938,40 @@ fun CropPageDialog(
 
     val curState = history[historyIndex]
 
+    if (rawBitmap.isRecycled || rawBitmap.width <= 0 || rawBitmap.height <= 0) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
+
     val transformedBitmap = remember(rawBitmap, curState.rotation, curState.flipX, curState.flipY) {
         if (curState.rotation == 0f && !curState.flipX && !curState.flipY) rawBitmap
         else {
-            val matrix = android.graphics.Matrix().apply {
-                if (curState.flipX || curState.flipY) {
-                    postScale(if (curState.flipX) -1f else 1f, if (curState.flipY) -1f else 1f)
+            try {
+                val matrix = android.graphics.Matrix().apply {
+                    if (curState.flipX || curState.flipY) {
+                        postScale(if (curState.flipX) -1f else 1f, if (curState.flipY) -1f else 1f)
+                    }
+                    if (curState.rotation != 0f) {
+                        postRotate(curState.rotation)
+                    }
                 }
-                if (curState.rotation != 0f) {
-                    postRotate(curState.rotation)
-                }
+                android.graphics.Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
+            } catch (_: Throwable) {
+                rawBitmap
             }
-            android.graphics.Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
         }
     }
 
     LaunchedEffect(transformedBitmap) {
         if (history.size == 1 && history[0] == CropState()) {
-            val auto = detectDocumentTrims(transformedBitmap)
-            if (auto.left > 0.02f || auto.right > 0.02f || auto.top > 0.02f || auto.bottom > 0.02f) {
+            val auto = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                try {
+                    if (!transformedBitmap.isRecycled) detectDocumentTrims(transformedBitmap) else null
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            if (auto != null && (auto.left > 0.02f || auto.right > 0.02f || auto.top > 0.02f || auto.bottom > 0.02f)) {
                 val autoState = CropState(leftTrim = auto.left, rightTrim = auto.right, topTrim = auto.top, bottomTrim = auto.bottom)
                 history = listOf(autoState)
             }
@@ -1970,12 +1985,16 @@ fun CropPageDialog(
         historyIndex = newHistory.size - 1
     }
 
-    val currentCropped = remember(transformedBitmap, curState.leftTrim, curState.rightTrim, curState.topTrim, curState.bottomTrim) {
-        val l = (transformedBitmap.width * curState.leftTrim).toInt().coerceIn(0, transformedBitmap.width - 1)
-        val t = (transformedBitmap.height * curState.topTrim).toInt().coerceIn(0, transformedBitmap.height - 1)
-        val w = (transformedBitmap.width * (1f - curState.leftTrim - curState.rightTrim)).toInt().coerceIn(1, transformedBitmap.width - l)
-        val h = (transformedBitmap.height * (1f - curState.topTrim - curState.bottomTrim)).toInt().coerceIn(1, transformedBitmap.height - t)
-        android.graphics.Bitmap.createBitmap(transformedBitmap, l, t, w, h)
+    fun createCroppedBitmap(): android.graphics.Bitmap {
+        return try {
+            val l = (transformedBitmap.width * curState.leftTrim).toInt().coerceIn(0, (transformedBitmap.width - 1).coerceAtLeast(0))
+            val t = (transformedBitmap.height * curState.topTrim).toInt().coerceIn(0, (transformedBitmap.height - 1).coerceAtLeast(0))
+            val w = (transformedBitmap.width * (1f - curState.leftTrim - curState.rightTrim)).toInt().coerceIn(1, (transformedBitmap.width - l).coerceAtLeast(1))
+            val h = (transformedBitmap.height * (1f - curState.topTrim - curState.bottomTrim)).toInt().coerceIn(1, (transformedBitmap.height - t).coerceAtLeast(1))
+            android.graphics.Bitmap.createBitmap(transformedBitmap, l, t, w, h)
+        } catch (_: Throwable) {
+            transformedBitmap
+        }
     }
 
     val aspectRatios = listOf("Freestyle", "Original", "1:1", "4:3", "3:4", "16:9")
@@ -2282,7 +2301,7 @@ fun CropPageDialog(
 
                     // Apply / Done Checkmark button ✓
                     IconButton(
-                        onClick = { onApplyCrop(currentCropped) },
+                        onClick = { onApplyCrop(createCroppedBitmap()) },
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(

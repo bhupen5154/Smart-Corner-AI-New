@@ -57,6 +57,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,7 +82,10 @@ import com.example.ui.theme.CyanAccent
 import com.example.ui.theme.MagentaAccent
 import com.example.ui.theme.PrimaryViolet
 import com.example.ui.viewmodel.BackgroundRemoverViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,32 +99,40 @@ fun BackgroundRemoverScreen(
     val composedBitmap by viewModel.composedBitmap.collectAsState()
     val isProcessing by viewModel.isProcessing.collectAsState()
     val selectedBgColor by viewModel.selectedBgColor.collectAsState()
+    val coroutineScope = rememberCoroutineScope()
     var showOriginalPreview by remember { mutableStateOf(false) }
     var showCropDialog by remember { mutableStateOf(false) }
     var pendingCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
-    // Collect Toast messages
+    // Prewarm Google Play Services subject segmentation module when screen opens
     LaunchedEffect(Unit) {
+        viewModel.prewarm()
         viewModel.toastEvent.collectLatest { message ->
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
     }
 
-    // Gallery Picker launcher
+    // Gallery Picker launcher (decodes off Main thread with EXIF orientation)
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
-        uri?.let {
-            try {
-                val bitmap = com.example.utils.BitmapUtils.decodeSampledBitmapFromUri(context, it, 2048, 2048)
+        uri?.let { selectedUri ->
+            coroutineScope.launch {
+                val bitmap = withContext(Dispatchers.IO) {
+                    com.example.utils.BitmapUtils.decodeSampledBitmapFromUri(
+                        context = context,
+                        uri = selectedUri,
+                        reqWidth = 2048,
+                        reqHeight = 2048,
+                        applyExif = true
+                    )
+                }
                 if (bitmap != null) {
                     pendingCropBitmap = bitmap
                     showCropDialog = true
                 } else {
-                    viewModel.processImageUri(context, it)
+                    viewModel.processImageUri(context, selectedUri)
                 }
-            } catch (e: Exception) {
-                viewModel.processImageUri(context, it)
             }
         }
     }
@@ -129,9 +141,19 @@ fun BackgroundRemoverScreen(
     val bgImageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
-        uri?.let {
-            val bgBitmap = com.example.utils.BitmapUtils.decodeSampledBitmapFromUri(context, it, 2048, 2048)
-            viewModel.selectBackgroundImage(bgBitmap)
+        uri?.let { selectedUri ->
+            coroutineScope.launch {
+                val bgBitmap = withContext(Dispatchers.IO) {
+                    com.example.utils.BitmapUtils.decodeSampledBitmapFromUri(
+                        context = context,
+                        uri = selectedUri,
+                        reqWidth = 2048,
+                        reqHeight = 2048,
+                        applyExif = true
+                    )
+                }
+                viewModel.selectBackgroundImage(bgBitmap)
+            }
         }
     }
 
@@ -232,7 +254,7 @@ fun BackgroundRemoverScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Processing locally using Hybrid AI (ML Kit + MediaPipe)",
+                        text = "Processing locally using AI Subject Segmentation",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp)

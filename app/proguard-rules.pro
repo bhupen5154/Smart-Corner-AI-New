@@ -18,8 +18,12 @@
 # Kotlin Coroutines
 -dontwarn kotlinx.coroutines.**
 
-# ML Kit (Play Services AARs supply their own consumer ProGuard rules)
+# ML Kit (Play Services AARs supply their own consumer ProGuard rules, except firebase-components 16.1.0 omits <init>() in R8 full mode)
 -dontwarn com.google.mlkit.**
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    <init>();
+    public java.util.List getComponents();
+}
 
 # Google Play Services, Billing & AdMob (AARs supply consumer ProGuard rules)
 -dontwarn com.google.android.gms.**

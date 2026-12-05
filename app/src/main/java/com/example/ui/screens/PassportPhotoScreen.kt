@@ -122,14 +122,17 @@ fun PassportPhotoScreen(
     val uiState by viewModel.uiState.collectAsState()
     var showHelpDialog by remember { mutableStateOf(false) }
     var showCropDialog by remember { mutableStateOf(false) }
+    var pendingCropBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     // Launchers for Gallery and Camera
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let {
-            viewModel.onImageSelected(context, it)
-            showCropDialog = true
+            viewModel.onImageSelected(context, it) { loaded ->
+                pendingCropBitmap = loaded
+                showCropDialog = true
+            }
         }
     }
 
@@ -142,9 +145,11 @@ fun PassportPhotoScreen(
                 FileOutputStream(tempFile).use { out ->
                     it.compress(Bitmap.CompressFormat.JPEG, 100, out)
                 }
-                viewModel.onImageSelected(context, Uri.fromFile(tempFile))
-                showCropDialog = true
-            } catch (e: Exception) {
+                viewModel.onImageSelected(context, Uri.fromFile(tempFile)) { loaded ->
+                    pendingCropBitmap = loaded
+                    showCropDialog = true
+                }
+            } catch (e: Throwable) {
                 Toast.makeText(context, "Error reading camera image", Toast.LENGTH_SHORT).show()
             }
         }
@@ -160,8 +165,9 @@ fun PassportPhotoScreen(
         }
     }
 
-    // Handle Toast & Share events
+    // Prewarm AI module & Handle Toast/Share events
     LaunchedEffect(Unit) {
+        viewModel.prewarm(context)
         viewModel.uiEvent.collectLatest { event ->
             when (event) {
                 is PassportUiEvent.ShowToast -> {
@@ -210,7 +216,13 @@ fun PassportPhotoScreen(
             CropAndRightOptionsSection(
                 uiState = uiState,
                 viewModel = viewModel,
-                onCropClick = { showCropDialog = true }
+                onCropClick = {
+                    val bmp = uiState.originalBitmap
+                    if (bmp != null && !bmp.isRecycled) {
+                        pendingCropBitmap = bmp
+                        showCropDialog = true
+                    }
+                }
             )
 
             // Print Layout Preview Section
@@ -246,15 +258,20 @@ fun PassportPhotoScreen(
         HelpDialog(onDismiss = { showHelpDialog = false })
     }
 
-    // Interactive Crop Dialog (Reused unified crop engine)
-    if (showCropDialog && uiState.originalBitmap != null) {
+    // Interactive Crop Dialog (opens only after newly selected bitmap is ready)
+    val cropTarget = pendingCropBitmap ?: uiState.originalBitmap
+    if (showCropDialog && cropTarget != null && !cropTarget.isRecycled) {
         CropPageDialog(
             pageIndex = 0,
-            rawBitmap = uiState.originalBitmap!!,
-            onDismiss = { showCropDialog = false },
+            rawBitmap = cropTarget,
+            onDismiss = {
+                showCropDialog = false
+                pendingCropBitmap = null
+            },
             onApplyCrop = { cropped ->
                 viewModel.setCroppedBitmap(cropped)
                 showCropDialog = false
+                pendingCropBitmap = null
             }
         )
     }

@@ -14,9 +14,20 @@ class BackgroundRemoverEngine(private val context: Context) {
         ParallelBackgroundRemover(context)
     }
 
+    fun prewarm() {
+        parallelRemover.prewarmModule()
+    }
+
     /**
-     * Processes an input bitmap using parallel dual-model inference
-     * (Google ML Kit Selfie Segmentation + MediaPipe Selfie Segmenter Square TFLite).
+     * Processes an input bitmap using Google Play Services ML Kit Subject Segmentation
+     * and returns a structured result indicating whether background removal succeeded.
+     */
+    suspend fun removeBackgroundWithResult(inputBitmap: Bitmap): ParallelBackgroundRemover.RemovalResult {
+        return parallelRemover.removeBackgroundWithResult(inputBitmap)
+    }
+
+    /**
+     * Processes an input bitmap and returns the resulting bitmap.
      */
     suspend fun removeBackground(inputBitmap: Bitmap): Bitmap {
         return parallelRemover.removeBackgroundParallel(inputBitmap)
@@ -30,26 +41,35 @@ class BackgroundRemoverEngine(private val context: Context) {
         backgroundColorInt: Int?,
         backgroundImage: Bitmap? = null
     ): Bitmap = withContext(Dispatchers.Default) {
-        val resultBitmap = Bitmap.createBitmap(
-            cutoutBitmap.width,
-            cutoutBitmap.height,
-            Bitmap.Config.ARGB_8888
-        )
-        val canvas = Canvas(resultBitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        if (cutoutBitmap.isRecycled) return@withContext cutoutBitmap
+        try {
+            val resultBitmap = Bitmap.createBitmap(
+                cutoutBitmap.width,
+                cutoutBitmap.height,
+                Bitmap.Config.ARGB_8888
+            )
+            val canvas = Canvas(resultBitmap)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-        // Draw Background
-        if (backgroundImage != null) {
-            val srcRect = Rect(0, 0, backgroundImage.width, backgroundImage.height)
-            val dstRect = Rect(0, 0, cutoutBitmap.width, cutoutBitmap.height)
-            canvas.drawBitmap(backgroundImage, srcRect, dstRect, paint)
-        } else if (backgroundColorInt != null) {
-            canvas.drawColor(backgroundColorInt)
+            // Draw Background
+            if (backgroundImage != null && !backgroundImage.isRecycled) {
+                val srcRect = Rect(0, 0, backgroundImage.width, backgroundImage.height)
+                val dstRect = Rect(0, 0, cutoutBitmap.width, cutoutBitmap.height)
+                canvas.drawBitmap(backgroundImage, srcRect, dstRect, paint)
+            } else if (backgroundColorInt != null) {
+                canvas.drawColor(backgroundColorInt)
+            }
+
+            // Draw Cutout Foreground
+            canvas.drawBitmap(cutoutBitmap, 0f, 0f, paint)
+
+            resultBitmap
+        } catch (_: Throwable) {
+            cutoutBitmap
         }
+    }
 
-        // Draw Cutout Foreground
-        canvas.drawBitmap(cutoutBitmap, 0f, 0f, paint)
-
-        resultBitmap
+    fun close() {
+        parallelRemover.close()
     }
 }
