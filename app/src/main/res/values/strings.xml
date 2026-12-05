@@ -2,4 +2,6 @@
     <string name="app_name">Smart Corner AI</string>
     <string name="google_app_id" translatable="false">1:123456789012:android:abcdef1234567890abcdef</string>
     <string name="google_api_key" translatable="false">AIzaSy1234567890abcdef1234567890abcdef</string>
+    <string name="open_efps_auto_clicker">Open eFPS Auto clicker</string>
+    <string name="efps_auto_clicker_title">eFPS Auto Clicker</string>
 </resources>

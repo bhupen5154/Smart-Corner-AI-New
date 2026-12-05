@@ -97,8 +97,7 @@ fun AppNavigation(
                 val context = LocalContext.current
                 MainStudioHomeScreen(
                     onNavigateToEfpsLite = {
-                        val intent = Intent(context, EfpsSmartActivity::class.java)
-                        context.startActivity(intent)
+                        navController.navigate(NavRoutes.EFPS_LAUNCHER)
                     },
                     onNavigateToPhotoEnhancer = {
                         viewModel.reset()
